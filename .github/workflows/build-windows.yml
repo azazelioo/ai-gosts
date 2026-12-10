@@ -3,11 +3,17 @@ name: Build Windows Installer
 on:
   workflow_dispatch:
   push:
+    branches:
+      - "RBS-exe"
     tags:
       - "v*"
 
 permissions:
   contents: read
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-installer:
@@ -25,20 +31,30 @@ jobs:
         run: uv sync --frozen --no-dev
 
       - name: Build Windows bundle with PyInstaller
-        run: uv run --with pyinstaller pyinstaller --noconfirm --clean packaging/windows/document_formatter.spec
+        run: uv run --frozen --no-dev --with pyinstaller pyinstaller --noconfirm --clean packaging/windows/document_formatter.spec
 
       - name: Smoke test built executable
         shell: pwsh
         run: |
           $tmpData = Join-Path $env:TEMP "df-smoke-data"
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $tmpData
           New-Item -ItemType Directory -Force -Path $tmpData | Out-Null
+          $stdoutLog = Join-Path $env:TEMP "df-smoke-stdout.log"
+          $stderrLog = Join-Path $env:TEMP "df-smoke-stderr.log"
+          Remove-Item -Force -ErrorAction SilentlyContinue $stdoutLog, $stderrLog
           $env:APP_DATA_DIR = $tmpData
+
           $proc = Start-Process -FilePath "dist\DocumentFormatter\DocumentFormatter.exe" `
             -ArgumentList "--port", "18123", "--no-browser" `
-            -PassThru -NoNewWindow
+            -RedirectStandardOutput $stdoutLog `
+            -RedirectStandardError $stderrLog `
+            -PassThru
           try {
             $ready = $false
-            for ($i = 0; $i -lt 40; $i++) {
+            for ($i = 0; $i -lt 60; $i++) {
+              if ($proc.HasExited) {
+                throw "DocumentFormatter.exe exited prematurely with code $($proc.ExitCode)"
+              }
               try {
                 $resp = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:18123/health" -TimeoutSec 2
                 if ($resp.StatusCode -eq 200) {
@@ -50,30 +66,59 @@ jobs:
               }
             }
             if (-not $ready) {
-              throw "Executable failed to pass /health check"
+              throw "Executable failed to pass /health check within 30s"
             }
             $ui = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:18123/" -TimeoutSec 5
             if ($ui.StatusCode -ne 200) {
               throw "GET / returned status $($ui.StatusCode)"
             }
-            Write-Host "Smoke test passed: /health and / returned 200"
+            $seededGraph = Join-Path $tmpData "storage\graphs\gost_7_32_2017.json"
+            if (-not (Test-Path $seededGraph)) {
+              throw "Bundled GOST graph was not seeded to $seededGraph"
+            }
+            Write-Host "Smoke test passed: /health=200, /=200, bundled graph seeded"
+          } catch {
+            if ($proc -and -not $proc.HasExited) {
+              Stop-Process -Id $proc.Id -Force
+              $proc.WaitForExit(5000) | Out-Null
+            }
+            Write-Host "=== STDOUT ==="
+            if (Test-Path $stdoutLog) { Get-Content $stdoutLog }
+            Write-Host "=== STDERR ==="
+            if (Test-Path $stderrLog) { Get-Content $stderrLog }
+            throw
           } finally {
             if ($proc -and -not $proc.HasExited) {
               Stop-Process -Id $proc.Id -Force
             }
           }
 
-      - name: Ensure Inno Setup 6 is installed
-        shell: pwsh
-        run: |
-          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
-            choco install innosetup -y --no-progress
-          }
-
       - name: Build installer wizard (Inno Setup)
         shell: pwsh
         run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "packaging\windows\installer.iss"
+          function Find-Iscc {
+            $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            $candidates = @(
+              $(if ($cmd) { $cmd.Source }),
+              "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+              "C:\Program Files\Inno Setup 6\ISCC.exe"
+            )
+            return ($candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1)
+          }
+
+          $iscc = Find-Iscc
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $iscc = Find-Iscc
+          }
+          if (-not $iscc) {
+            throw "ISCC.exe not found"
+          }
+
+          Write-Host "Using ISCC: $iscc"
+          & $iscc "packaging\windows\installer.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Item "Output\DocumentFormatter-Setup.exe" | Select-Object Name, Length
 
       - name: Upload installer artifact

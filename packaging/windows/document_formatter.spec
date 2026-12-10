@@ -35,7 +35,7 @@ for pkg in ("chromadb", "fastembed", "onnxruntime", "tokenizers", "pymupdf"):
 for pkg in ("docx", "certifi", "jinja2"):
     datas += collect_data_files(pkg)
 
-hiddenimports += collect_submodules("app")
+hiddenimports += collect_submodules("app", filter=lambda name: name != "app.legacy" and not name.startswith("app.legacy."))
 
 a = Analysis(
     [str(ROOT / "launcher.py")],
