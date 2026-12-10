@@ -2,9 +2,9 @@
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
+from app.api.dependencies import get_standard_registry, resolve_runtime_modes
 from app.api.routes_analysis import router as analysis_router
 from app.api.routes_standards import router as standards_router
-from app.api.dependencies import get_standard_registry, resolve_runtime_modes
 
 
 app = FastAPI(
@@ -14,6 +14,11 @@ app = FastAPI(
 )
 
 templates = Jinja2Templates(directory="templates")
+
+
+@app.get("/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok"}
 
 
 @app.get("/", response_class=HTMLResponse)
