@@ -1,11 +1,11 @@
-﻿from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
 from app.api.dependencies import get_standard_registry, resolve_runtime_modes
 from app.api.routes_analysis import router as analysis_router
 from app.api.routes_standards import router as standards_router
-
+from app.utils.paths import get_templates_dir
 
 app = FastAPI(
     title="Document Processing API",
@@ -13,7 +13,7 @@ app = FastAPI(
     version="1.0.0",
 )
 
-templates = Jinja2Templates(directory="templates")
+templates = Jinja2Templates(directory=str(get_templates_dir()))
 
 
 @app.get("/health")

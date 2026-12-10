@@ -28,6 +28,8 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union, TYPE_CHECKING
 
+from app.utils.paths import get_chroma_dir
+
 from .retriever import (
     DEFAULT_GRAPH_CONFIG,
     DEFAULT_INDEXRAG_CONFIG,
@@ -361,7 +363,7 @@ class GraphRAGService:
         # Configurations (removing hardcoded values)
         self._graph_config = graph_config or DEFAULT_GRAPH_CONFIG
         self._indexrag_config = indexrag_config or DEFAULT_INDEXRAG_CONFIG
-        self._persist_directory = persist_directory or "./app/storage/chroma"
+        self._persist_directory = persist_directory or str(get_chroma_dir())
 
         # Standard components (imported lazily to avoid hard dependencies)
         self.ingestor: Optional['StandardIngestor'] = None

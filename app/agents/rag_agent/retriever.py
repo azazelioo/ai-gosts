@@ -27,6 +27,8 @@ try:
 except ImportError:  # pragma: no cover - environment fallback
     PersistentClient = None
 
+from app.utils.paths import get_chroma_dir
+
 from .prompts import (
     AKU_EXTRACTION_PROMPT,
     AKU_EXTRACTION_PROMPT_RU,
@@ -551,7 +553,7 @@ class VectorIndex:
     def __init__(
             self,
             embedding_provider: 'EmbeddingProvider',
-            persist_directory: str = "./app/storage/chroma",
+            persist_directory: Optional[str] = None,
             collection_name: str = "document_rules",
             reset_collection: bool = False,
     ):
@@ -568,7 +570,8 @@ class VectorIndex:
             self.collection = _InMemoryCollection()
             return
 
-        self.client = PersistentClient(path=persist_directory)
+        resolved_persist_directory = persist_directory or str(get_chroma_dir())
+        self.client = PersistentClient(path=resolved_persist_directory)
         if reset_collection:
             try:
                 self.client.delete_collection(name=collection_name)
