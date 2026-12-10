@@ -1,6 +1,6 @@
 ﻿import unittest
 
-from app.agents.structure_agent.checks import build_structure_map, build_structure_summary, run_structure_checks
+from app.agents.structure_agent.checks import build_structure_map, run_structure_checks
 from app.agents.structure_agent.service import StructureAgentService
 from app.schemas.document import DocumentInput, DocumentMeta, Paragraph, Position, Section
 

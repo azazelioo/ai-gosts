@@ -24,10 +24,9 @@ Usage:
 
 from __future__ import annotations
 
-import os
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Union, TYPE_CHECKING
+from typing import Any, Dict, List, Optional, Union, TYPE_CHECKING
 
 from .retriever import (
     DEFAULT_GRAPH_CONFIG,
@@ -46,7 +45,6 @@ if TYPE_CHECKING:
     from app.llm.base import EmbeddingProvider, LLMProvider
     from app.schemas.agent_result import AgentResult
     from app.schemas.document import DocumentInput
-    from app.standards.graph_builder import KnowledgeGraph
     from app.standards.ingest import StandardArtifacts, StandardIngestor
     from app.standards.registry import StandardRegistry
 
@@ -100,7 +98,6 @@ class MarkdownLoader(DocumentLoader):
     """Loader for Markdown files with section splitting."""
 
     def load(self, source: Union[str, Path], **kwargs) -> List[Dict[str, Any]]:
-        import re
         path = Path(source)
         with open(path, 'r', encoding=kwargs.get('encoding', 'utf-8')) as f:
             text = f.read()

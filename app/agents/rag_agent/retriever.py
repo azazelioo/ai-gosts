@@ -1,4 +1,4 @@
-﻿"""
+"""
 GraphRAG Retriever with IndexRAG enhancements.
 
 This module implements:
@@ -19,9 +19,8 @@ import hashlib
 import json
 import math
 import re
-from collections import Counter
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union, TYPE_CHECKING
+from typing import Any, Dict, List, Optional, Set, Tuple, TYPE_CHECKING
 
 try:
     from chromadb import PersistentClient
@@ -34,8 +33,11 @@ from .prompts import (
     ANSWER_PROMPT,
     BRIDGING_FACT_PROMPT,
     BRIDGING_FACT_PROMPT_RU,
-    ENTITY_EXTRACTION_PROMPT,
 )
+
+if TYPE_CHECKING:
+    from app.llm.base import EmbeddingProvider, LLMProvider
+    from app.standards.graph_builder import KnowledgeGraph
 
 
 # =============================================================================
@@ -1291,7 +1293,7 @@ class GraphRAGRetriever:
 def _cosine_similarity(left: List[float], right: List[float]) -> float:
     if not left or not right or len(left) != len(right):
         return 0.0
-    numerator = sum(l * r for l, r in zip(left, right))
+    numerator = sum(a * b for a, b in zip(left, right))
     left_norm = math.sqrt(sum(value * value for value in left))
     right_norm = math.sqrt(sum(value * value for value in right))
     if left_norm == 0 or right_norm == 0:
