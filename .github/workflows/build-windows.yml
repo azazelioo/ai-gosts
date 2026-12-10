@@ -1,0 +1,84 @@
+name: Build Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install runtime dependencies
+        run: uv sync --frozen --no-dev
+
+      - name: Build Windows bundle with PyInstaller
+        run: uv run --with pyinstaller pyinstaller --noconfirm --clean packaging/windows/document_formatter.spec
+
+      - name: Smoke test built executable
+        shell: pwsh
+        run: |
+          $tmpData = Join-Path $env:TEMP "df-smoke-data"
+          New-Item -ItemType Directory -Force -Path $tmpData | Out-Null
+          $env:APP_DATA_DIR = $tmpData
+          $proc = Start-Process -FilePath "dist\DocumentFormatter\DocumentFormatter.exe" `
+            -ArgumentList "--port", "18123", "--no-browser" `
+            -PassThru -NoNewWindow
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 40; $i++) {
+              try {
+                $resp = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:18123/health" -TimeoutSec 2
+                if ($resp.StatusCode -eq 200) {
+                  $ready = $true
+                  break
+                }
+              } catch {
+                Start-Sleep -Milliseconds 500
+              }
+            }
+            if (-not $ready) {
+              throw "Executable failed to pass /health check"
+            }
+            $ui = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:18123/" -TimeoutSec 5
+            if ($ui.StatusCode -ne 200) {
+              throw "GET / returned status $($ui.StatusCode)"
+            }
+            Write-Host "Smoke test passed: /health and / returned 200"
+          } finally {
+            if ($proc -and -not $proc.HasExited) {
+              Stop-Process -Id $proc.Id -Force
+            }
+          }
+
+      - name: Ensure Inno Setup 6 is installed
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build installer wizard (Inno Setup)
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "packaging\windows\installer.iss"
+          Get-Item "Output\DocumentFormatter-Setup.exe" | Select-Object Name, Length
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DocumentFormatter-Setup-Windows
+          path: Output/DocumentFormatter-Setup.exe
+          if-no-files-found: error
