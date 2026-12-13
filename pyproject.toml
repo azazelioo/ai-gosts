@@ -12,10 +12,13 @@ dependencies = [
     "jinja2>=3.1.6",
     "mistralai>=1.12.4",
     "networkx>=3.6.1",
+    "openpyxl>=3.1",
     "pymupdf>=1.26.0",
     "pypdf>=5.4.0",
     "python-docx>=1.1.2",
+    "python-dotenv>=1.0",
     "python-multipart>=0.0.22",
+    "requests>=2.31",
     "uvicorn>=0.41.0",
 ]
 
@@ -24,11 +27,19 @@ ml = [
     "llama-index>=0.14.15",
     "sentence-transformers>=3.4.1",
 ]
+parser = [
+    "docling>=2.152.0",
+]
 
 [dependency-groups]
 dev = [
     "httpx>=0.27.0",
+    "ipykernel>=7.4.0",
+    "docx2pdf>=0.1.8; sys_platform == 'win32' or sys_platform == 'darwin'",
+    "pillow>=13.0.0",
     "pytest>=8.0.0",
+    "pymupdf>=2.2",
+    "psutil>=5.9",
     "ruff>=0.8.0",
 ]
 

@@ -1,10 +1,10 @@
 ## Как запускать
 
-Запустите из этой директории:
+Запустите из корня репозитория:
 ```
-uv sync
+uv sync --extra parser --frozen
 ```
-и переходите в `main.ipynb`, выставите только что созданное окружение.
+и переходите в `app/main.ipynb`, выбрав окружение корня проекта `.venv`.
 
 ## Текущее состояние
 
@@ -173,7 +173,7 @@ tests/
 
 ## Автотесты парсера и сравнение DOCX
 
-Все команды в этом разделе рассчитаны на запуск **из корня репозитория** — из каталога, в котором находятся папки `app/` и `tests/`. Примеры команд приведены для Windows PowerShell.
+Все команды в этом разделе рассчитаны на запуск **из корня репозитория** — из каталога, в котором находятся папки `app/` и `tests/`. Примеры команд приведены для Linux.
 
 ### Файлы автотестов
 
@@ -181,10 +181,12 @@ tests/
 |---|---|
 | `tests/parser_support/docx_comparator.py` | Реализация сравнения двух DOCX на уровне ZIP-пакета, связей OOXML, бинарных ресурсов, XML и, при включённом режиме, визуального представления страниц |
 | `tests/test_parser_comparator.py` | Проверки самого компаратора: идентичные документы, изменение текста и изображения, запись JSON/Markdown-отчётов, а также ожидаемое отличие при `force=True` для абзаца с inline-картинкой |
-| `tests/test_parser_roundtrip.py` | Автоматически находит DOCX в `block_b`, `block_d` и `block_f`; запускает `extract()` → `apply_edits()` → `compare_docx()` с `force=False` и `force=True` |
-| `tests/test_parser_block_d_headers.py` | Специальная проверка D30: текст отдельных колонтитулов первой и чётных страниц не должен попадать в результат `extract()` |
-| `tests/test_parser_block_f_edits.py` | Автоматические проверки F43–F45: поведение `apply_edits()` при разных наборах правок, символах `\t`/`\n` и изменении исходного документа |
-| `tests/test_parser_block_f_docling.py` | Автоматические проверки F46–F50: детерминированность `parse()`, цикл `save()`/`load()`, перенос ресурсов, повторное сохранение и документ без изображений/таблиц |
+| `tests/test_parser.py` | Все сценарии A–F: текст, таблицы, изображения, источники DOCX, roundtrip, колонтитулы D30, правки F43–F45 и Docling F46–F50 |
+| `tests/parser_support/case_report.py` | Общий механизм подробных Markdown-отчётов для F43–F50 |
+| `tests/parser_support/reporting.py` | Единый HTML/CSV/JSON-отчёт A–F и маркеры групп |
+
+Тестовые документы и компараторы из архива A/C/E остаются в `tests/qa_ace/`,
+но сами тесты физически объединены с B/D/F в `tests/test_parser.py`.
 
 ### Где размещать DOCX для общего round-trip теста
 
@@ -213,7 +215,7 @@ tests/
 
 ### Специальная проверка D30
 
-`tests/test_parser_block_d_headers.py` отдельно ищет в `tests/fixtures/parsing/block_d/` все файлы, имена которых начинаются с `case_30` и заканчиваются на `.docx`. Поиск выполняется и во вложенных папках.
+Проверка D30 в `tests/test_parser.py` отдельно ищет в `tests/fixtures/parsing/block_d/` все файлы, имена которых начинаются с `case_30` и заканчиваются на `.docx`. Поиск выполняется и во вложенных папках.
 
 Можно положить четыре самостоятельных документа:
 
@@ -259,11 +261,13 @@ test-results/
         └── test_case_50_save_load_document_without_images_or_tables/
 ```
 
-В этих каталогах находятся созданные исходные DOCX и артефакты соответствующего сценария: обработанные DOCX, сохранённая разметка и каталоги ресурсов — в зависимости от теста. Отдельные JSON/Markdown-отчёты для F43–F50 текущими тестами не создаются: результат проверки отображается в выводе Pytest.
+В этих каталогах находятся созданные исходные DOCX и артефакты соответствующего сценария: обработанные DOCX, сохранённая разметка и каталоги ресурсов — в зависимости от теста. Для F43–F50 создаётся `report.md` с шагами, метриками и ошибками; ссылки на него включены в общую сводку `test-results/report.html`.
 
 Перед каждым запуском каждый тест очищает **только собственный** каталог с именем `test_case_...` и создаёт его заново. Результаты остальных сценариев F не удаляются. Не храни в этих автоматически очищаемых каталогах ручные материалы, которые нужно сохранить.
 
-F46–F50 требуют, чтобы в окружении `app` были доступны оба модуля `docling` и `docling_core`. Если хотя бы один из них не установлен, весь модуль `test_parser_block_f_docling.py` будет пропущен (`SKIPPED`). F43–F45 от Docling не зависят.
+F46–F50 требуют Docling в корневом окружении (`uv sync --extra parser --frozen`).
+Без него пропускаются только эти пять тестов, остальные сценарии общего файла
+продолжают выполняться. F43–F45 от Docling не зависят.
 
 Важно различать папку `tests/fixtures/parsing/block_f/` и папку `test-results/parsing/block_f/`:
 
@@ -284,10 +288,10 @@ F46–F50 требуют, чтобы в окружении `app` были дос
 
 ### Зависимости
 
-Из корня репозитория установи зависимости проекта `app`:
+Из корня репозитория установи зависимости единого проекта, включая Docling:
 
-```powershell
-uv sync --project app
+```sh
+uv sync --extra parser --frozen
 ```
 
 Для обычных тестов нужны зависимости проекта, включая `pytest` и `python-docx`. Для F46–F50 дополнительно нужен Docling (`docling` и `docling_core`). Для визуального сравнения нужны:
@@ -296,74 +300,57 @@ uv sync --project app
 - пакет `pymupdf`;
 - пакет Pillow.
 
-Если `pymupdf` и Pillow ещё не добавлены в зависимости проекта `app`, установи их из корня репозитория:
-
-```powershell
-uv add --project app --dev pymupdf pillow
-```
-
-Эта команда добавляет зависимости в `app/pyproject.toml` и обновляет `app/uv.lock`. После этого `uv sync --project app` установит зафиксированные зависимости.
+PyMuPDF и Pillow уже включены в корневой проект; `uv sync --extra parser --frozen` устанавливает их вместе с dev-зависимостями.
 
 Проверка Docling:
 
-```powershell
-uv run --project app python -c "import docling, docling_core; print('Docling установлен')"
+```sh
+uv run --extra parser --frozen python -c "import docling, docling_core; print('Docling установлен')"
 ```
 
 Проверка библиотек визуального сравнения:
 
-```powershell
-uv run --project app python -c "import pymupdf; from PIL import Image; print('PyMuPDF и Pillow установлены')"
+```sh
+uv run --frozen python -c "import pymupdf; from PIL import Image; print('PyMuPDF и Pillow установлены')"
 ```
 
-Проверить, что LibreOffice доступен из PowerShell:
+Проверить, что LibreOffice доступен:
 
-```powershell
-Get-Command soffice
+```sh
+soffice --version
 ```
 
-Если эта команда не находит `soffice`, добавь каталог `program` установленного LibreOffice в системный `PATH` или укажи путь так, чтобы команда `soffice` стала доступна в новом окне PowerShell.
+Для визуальной проверки установи LibreOffice и убедись, что `soffice` доступен в `PATH`.
 
 ### Запуск только тестов парсера
 
 Не запускай `pytest tests/ -v`, если требуется проверить только парсер: эта команда собирает также остальные тестовые модули проекта, которые могут относиться к API, RAG и другим компонентам и требовать дополнительные зависимости.
 
-Рекомендуемая команда для Windows PowerShell автоматически находит все тестовые модули парсера в корневой папке `tests/`:
+Все сценарии A–F запускаются из одного файла:
 
-```powershell
-$parserTests = Get-ChildItem tests -File -Filter "test_parser_*.py" |
-    ForEach-Object { $_.FullName }
-
-uv run --project app pytest $parserTests -v
+```sh
+uv run --extra parser --frozen pytest tests/test_parser.py --no-visual -v
 ```
 
-`Get-ChildItem` ищет только файлы непосредственно в `tests/`, не заходя во вложенные каталоги. Это соответствует текущей структуре: перечисленные выше `test_parser_*.py` находятся в корне `tests/`, а `tests/parser_support/` содержит вспомогательный код компаратора.
+Для выбора группы добавь `-m group_f` (или `group_a` … `group_e`).
+Например, для B/D/F: `-m "group_b or group_d or group_f"`.
+Компаратор и служебные инструменты проверяются отдельно:
+`uv run --extra parser --frozen pytest tests/test_parser_comparator.py tests/test_parser_reporting.py`.
 
 ### Запуск всех тестов парсера с визуальным сравнением
 
-Визуальное сравнение включается переменной окружения `PARSER_COMPARE_RENDER=1`. Её читает `test_parser_roundtrip.py`; следовательно, PDF/PNG-сравнение запускается для DOCX-кейсов общего round-trip теста. Специальные тесты F43–F50 и тесты самого компаратора не начинают визуально рендерить свои временные документы только из-за этой переменной.
+Визуальное сравнение A/C/E включается флагом `--visual`, а общего roundtrip
+B/D — переменной `PARSER_COMPARE_RENDER=1`. Специальные тесты F43–F50
+не начинают рендерить свои документы из-за этих настроек.
 
-Команды для PowerShell:
-
-```powershell
-$env:PARSER_COMPARE_RENDER = "1"
-
-$parserTests = Get-ChildItem tests -File -Filter "test_parser_*.py" |
-    ForEach-Object { $_.FullName }
-
-uv run --project app pytest $parserTests -v
-
-Remove-Item Env:PARSER_COMPARE_RENDER
+```sh
+PARSER_COMPARE_RENDER=1 uv run --extra parser --frozen pytest tests/test_parser.py --visual -v
 ```
-
-После завершения переменная удаляется, чтобы следующий запуск Pytest не включал визуальное сравнение случайно.
 
 Можно запустить только общий round-trip тест с визуальным сравнением:
 
-```powershell
-$env:PARSER_COMPARE_RENDER = "1"
-uv run --project app pytest tests/test_parser_roundtrip.py -v
-Remove-Item Env:PARSER_COMPARE_RENDER
+```sh
+PARSER_COMPARE_RENDER=1 uv run --extra parser --frozen pytest tests/test_parser.py -k test_docx_roundtrip_preserves_original -v
 ```
 
 ### Где сохраняются результаты
@@ -398,10 +385,8 @@ test-results/
 
 Путь для отчётов общего round-trip теста можно переопределить переменной `PARSER_TEST_REPORTS`. Например:
 
-```powershell
-$env:PARSER_TEST_REPORTS = "test-results/parsing"
-uv run --project app pytest tests/test_parser_roundtrip.py -v
-Remove-Item Env:PARSER_TEST_REPORTS
+```sh
+PARSER_TEST_REPORTS=test-results/parsing uv run --extra parser --frozen pytest tests/test_parser.py -k test_docx_roundtrip_preserves_original -v
 ```
 
 Если переменная не задана, используется `test-results/parsing/` в корне репозитория. При повторном запуске отчёты и выходные DOCX с теми же именами перезаписываются.
@@ -412,8 +397,8 @@ Remove-Item Env:PARSER_TEST_REPORTS
 
 Компаратор можно запустить отдельно из корня репозитория:
 
-```powershell
-uv run --project app python -m tests.parser_support.docx_comparator original.docx edited.docx --render
+```sh
+uv run --extra parser --frozen python -m tests.parser_support.docx_comparator original.docx edited.docx --render
 ```
 
 По умолчанию ручной запуск сохраняет отчёты в `test-results/docx-compare/report.json` и `test-results/docx-compare/report.md`, а файлы рендера — в `test-results/docx-compare/`. Пути можно переопределить аргументами `--report-dir`, `--json-out` и `--markdown-out`. Порог визуальных отличий задаётся аргументом `--max-changed-pixel-ratio` (по умолчанию `0.001`).

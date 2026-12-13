@@ -155,13 +155,13 @@ API `extract` / `apply_edits` редактирует XML копии DOCX. Веб
 использует прежние `document_parser` и `document_to_schema`: они сохранены
 для совместимости, перевод веб-пайплайна на новый API не входит в это слияние.
 
-Для тяжёлого API Docling (`parse` / `save` / `load`) оставлено отдельное
-окружение `app/pyproject.toml` и `app/uv.lock`; в базовый Docker-образ Docling
+Для тяжёлого API Docling (`parse` / `save` / `load`) используется
+дополнительная группа `parser` единого проекта. В базовый Docker-образ Docling
 не включён. Установка и запуск его тестов из корня:
 
 ```sh
-uv sync --project app --frozen
-uv run --project app --frozen python -m pytest tests/test_parser_block_f_docling.py
+uv sync --extra parser --frozen
+uv run --extra parser --frozen python -m pytest tests/test_parser.py -k "test_case_46 or test_case_47 or test_case_48 or test_case_49 or test_case_50"
 ```
 
 В базовом окружении пять тестов Docling пропускаются. При проверке объединённых
@@ -169,6 +169,57 @@ uv run --project app --frozen python -m pytest tests/test_parser_block_f_docling
 принудительная перезапись меняет XML (разбиение текста на runs, поля и разрывы).
 Это известные ограничения текущего парсера, тесты не отключены.
 Отчёты сравнения доступны в `test-results/parsing/`.
+
+### Тесты A/C/E и Яндекс Диск
+
+Все сценарии A–F находятся в одном файле `tests/test_parser.py`.
+В `tests/qa_ace/` оставлены документы и вспомогательные инструменты из архива.
+Запуск только A/C/E без визуального сравнения страниц:
+
+```sh
+uv sync --frozen
+uv run --frozen pytest tests/test_parser.py -m "group_a or group_c or group_e" --no-visual -v
+```
+
+Для визуального сравнения используйте `--visual` вместо `--no-visual` и установите LibreOffice
+(`soffice` в PATH). Единый HTML-отчёт: `test-results/report.html`.
+Большой образец `41-base.docx` (106 МБ) находится локально, но исключён из Git
+из-за ограничения GitHub. Для других машин загрузите его из облака в
+`tests/qa_ace/fixtures/`. Необязательный пример Pages также отсутствует.
+
+Чтобы скачать документы с **публичной ссылки Яндекс Диска**, скопируйте
+`.env.example` в `.env` (если файла ещё нет), укажите `YANDEX_DISK_PUBLIC_URL`
+и при необходимости `YANDEX_DISK_DEST`. Затем выполните:
+
+```sh
+uv run --frozen python scripts/download_yandex_disk.py
+```
+
+Скрипт рекурсивно скачивает содержимое публичной папки (или один файл);
+имеющиеся файлы не удаляются и не перезаписываются. Архивы автоматически не
+распаковываются. Приватный Яндекс Диск и OAuth не поддерживаются.
+В конце `app/main.ipynb` есть ячейки диагностики и запуска тестов.
+
+### Единый отчёт A–F
+
+```sh
+uv run --frozen --extra parser pytest tests/test_parser.py --no-visual -v
+```
+
+После прогона `test-results/report.html` содержит все запущенные группы A–F:
+статусы, причины падений/пропусков, время и ссылки на подробные сравнения.
+Те же результаты доступны в `test-results/results.csv` и `results.json`.
+Отчёт записывается и при падениях тестов; ошибки подготовки и завершения
+теста тоже учитываются. При запуске отдельных групп в отчёт попадёт только
+текущий прогон (предыдущие результаты не подмешиваются).
+
+Чтобы выбрать только B/D/F из того же файла, добавьте
+`-m "group_b or group_d or group_f"`. Аналогично доступны маркеры остальных групп.
+
+Для другого каталога добавьте `--parser-report-dir test-results/my-run`.
+Подробные артефакты A/C/E остаются в `test-results/qa_ace/`, B/D/F — в
+`test-results/parsing/`. Тесты компаратора и вспомогательных инструментов
+не относятся к сценариям A–F и в сводку не включаются.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
