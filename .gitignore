@@ -9,3 +9,5 @@ __pycache__/
 build/
 dist/
 Output/
+/test-results/
+/app/.venv/

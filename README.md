@@ -76,33 +76,99 @@ This section should list any major frameworks/libraries used to bootstrap your p
 <!-- GETTING STARTED -->
 ## Getting Started
 
-To get a local copy up and running follow these simple steps.
+### Linux: Docker Compose
 
-### Prerequisites
+Нужны Docker Engine и Docker Compose v2.24+ (используется необязательный
+`env_file`). Все команды ниже выполняются из корня репозитория.
 
-You need to have Docker and Docker Compose installed to run the application easily.
-*   **Mistral API Key**: Get your key from [Mistral AI Console](https://console.mistral.ai/)
+Создайте конфигурацию, если `.env` ещё нет:
 
-### Installation
+```sh
+cp -n .env.example .env
+```
 
-1.  Clone the repo
-    ```sh
-    git clone https://github.com/art-kors/document-formatter.git
-    cd document-formatter
-    ```
-2.  Create an environment file
-    Create a file named `.env` in the root directory and add your Mistral API Key:
-    ```env
-    MISTRAL_API_KEY=your_api_key_here
-    ```
-    *(Important: Do not wrap the key in quotes).*
+**Вариант 1 — Mistral API:** оставьте `CHAT_MODE=api`, `EMBED_MODE=local`
+и укажите `MISTRAL_API_KEY` в `.env`. Затем:
 
-3.  Build and Run with Docker
-    ```sh
-    docker compose up --build
-    ```
-4.  Open your browser
-    Navigate to `http://127.0.0.1:8000`
+```sh
+docker compose up -d --build
+```
+
+**Вариант 2 — локально, без API-ключа:** в `.env` установите:
+
+```env
+CHAT_MODE=local
+EMBED_MODE=local
+LOCAL_CHAT_BACKEND=ollama
+LOCAL_CHAT_BASE_URL=http://ollama:11434
+LOCAL_CHAT_MODEL=qwen2.5:3b
+```
+
+Поднимите Ollama, скачайте модель и запустите приложение:
+
+```sh
+docker compose --profile local-chat up -d ollama
+docker compose exec ollama ollama pull qwen2.5:3b
+docker compose --profile local-chat up -d --build
+```
+
+Интерфейс: **http://127.0.0.1:8000**, API: http://127.0.0.1:8000/docs.
+Проверка и логи:
+
+```sh
+curl -f http://127.0.0.1:8000/health
+docker compose logs -f app
+```
+
+Первый анализ скачивает embedding-модель; для первого запуска нужен интернет.
+Локальный режим работает и без GPU, но скорость зависит от CPU и памяти.
+Документы и индексы сохраняются в `app/storage`, модели — в Docker volumes.
+Остановка без удаления данных:
+
+```sh
+docker compose --profile local-chat down
+```
+
+Если Docker сообщает `permission denied` для `/var/run/docker.sock`, используйте
+`sudo docker compose ...` либо настройте доступ к Docker для своего пользователя.
+
+### Разработка и тесты на Linux
+
+Нужны Python 3.13 и `uv`:
+
+```sh
+uv sync --frozen
+uv run --frozen ruff check .
+uv run --frozen pytest
+```
+
+Запуск без Docker (переменные из `.env` загружаются явно):
+
+```sh
+uv run --frozen uvicorn app.main:app --host 127.0.0.1 --port 8000 --env-file .env
+```
+
+Для Ollama на хосте задайте `LOCAL_CHAT_BASE_URL=http://127.0.0.1:11434`.
+
+Новый парсер находится в `app/parsing`, тесты — в корневом `tests/`.
+API `extract` / `apply_edits` редактирует XML копии DOCX. Веб-пайплайн пока
+использует прежние `document_parser` и `document_to_schema`: они сохранены
+для совместимости, перевод веб-пайплайна на новый API не входит в это слияние.
+
+Для тяжёлого API Docling (`parse` / `save` / `load`) оставлено отдельное
+окружение `app/pyproject.toml` и `app/uv.lock`; в базовый Docker-образ Docling
+не включён. Установка и запуск его тестов из корня:
+
+```sh
+uv sync --project app --frozen
+uv run --project app --frozen python -m pytest tests/test_parser_block_f_docling.py
+```
+
+В базовом окружении пять тестов Docling пропускаются. При проверке объединённых
+веток также обнаружены 22 падения roundtrip-тестов только с `force=True`:
+принудительная перезапись меняет XML (разбиение текста на runs, поля и разрывы).
+Это известные ограничения текущего парсера, тесты не отключены.
+Отчёты сравнения доступны в `test-results/parsing/`.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
