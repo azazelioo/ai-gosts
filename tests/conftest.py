@@ -1,4 +1,4 @@
-pytest_plugins = ["tests.parser_support.reporting"]
+pytest_plugins = ["tests.support.parser.pytest_plugin"]
 
 
 def pytest_addoption(parser):

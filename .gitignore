@@ -11,4 +11,4 @@ dist/
 Output/
 /test-results/
 /app/.venv/
-/tests/qa_ace/fixtures/41-base.docx
+/tests/fixtures/parsing/large_document/41-base.docx

@@ -48,3 +48,25 @@ def test_download_public_folder_preserves_existing_files(tmp_path, monkeypatch):
     assert (tmp_path / "existing.docx").read_bytes() == b"original"
     assert (tmp_path / "new.docx").read_bytes() == b"new"
     assert sum(url == downloader.API + "/download" for url, _ in calls) == 1
+
+
+def test_default_destination_accepts_flat_fixture_links(tmp_path, monkeypatch):
+    from tests.support.parser import catalog
+
+    fixture_root = tmp_path / downloader.DEFAULT_DEST
+    monkeypatch.setattr(downloader, "ROOT", tmp_path)
+    monkeypatch.setattr(catalog, "FIXTURES_ROOT", fixture_root)
+    monkeypatch.setenv("YANDEX_DISK_PUBLIC_URL", "https://disk.yandex.ru/d/example")
+    monkeypatch.setenv("YANDEX_DISK_DEST", str(downloader.LEGACY_DEST))
+
+    def get(url, **kwargs):
+        if url == downloader.API:
+            return Response({"type": "file", "name": "41-base.docx"})
+        if url == downloader.API + "/download":
+            return Response({"href": "https://example.test/download"})
+        return Response(content=b"fixture")
+
+    monkeypatch.setattr(downloader.requests, "get", get)
+    downloader.main()
+    assert catalog.fixture_path(41).read_bytes() == b"fixture"
+    assert not (tmp_path / downloader.LEGACY_DEST).exists()

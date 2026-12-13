@@ -7,7 +7,7 @@ from pathlib import Path
 from docx import Document
 
 from app.parsing import apply_edits, extract
-from tests.parser_support.docx_comparator import compare_docx
+from tests.support.parser.comparison.xml import compare_docx
 
 
 def test_identical_docx_has_no_differences(tmp_path: Path) -> None:

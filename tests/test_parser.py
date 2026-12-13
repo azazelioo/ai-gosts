@@ -8,7 +8,7 @@ import importlib.util
 import inspect
 from pathlib import Path
 import json
-import os
+import re
 import shutil
 import threading
 from zipfile import BadZipFile
@@ -19,30 +19,26 @@ from docx import Document
 from docx.opc.exceptions import PackageNotFoundError
 
 from app.parsing import apply_edits, extract
-from tests.parser_support.case_report import CaseReport, reported
-from tests.parser_support.docx_comparator import compare_docx
-from tests.qa_ace.catalog import MANUAL, REPORT, ROOT, case_id, cases, fixture_path
-from tests.qa_ace.comparators import compare
-from tests.qa_ace.comparators.package import Package, formatting, paragraph_text, qn
+from tests.support.parser.case_report import CaseReport, reported
+from tests.support.parser.catalog import (
+    MANUAL, SCENARIO_DIRS, case_id, catalogued_fixtures, fixture_path, roundtrip_documents,
+)
+from tests.support.parser.comparison import compare_structure
+from tests.support.parser.comparison.package import Package, formatting, paragraph_text, qn
+from tests.support.parser.comparison.xml import compare_docx
+from tests.support.parser.paths import FIXTURES_ROOT, ROOT
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-FIXTURES_ROOT = Path(__file__).parent / "fixtures" / "parsing"
-REPORTS_ROOT = Path(os.getenv("PARSER_TEST_REPORTS", REPOSITORY_ROOT / "test-results" / "parsing"))
-RENDER_COMPARISON = os.getenv("PARSER_COMPARE_RENDER", "0").lower() in {"1", "true", "yes"}
-BLOCK_F_RESULTS = REPOSITORY_ROOT / "test-results" / "parsing" / "block_f"
-FIXTURES = FIXTURES_ROOT / "block_d"
-CASE_30_FILES = sorted(FIXTURES.rglob("case_30*.docx"))
+HEADER_DOCUMENTS = sorted((FIXTURES_ROOT / SCENARIO_DIRS[30]).rglob("*.docx"))
+ROUNDTRIP_DOCUMENTS = roundtrip_documents()
 
 
-# Shared fixtures. Only A/C/E tests request the tuple-based source/memory fixtures.
 @pytest.fixture(scope="session")
-def api():
+def api(parser_artifacts):
     import app.parsing as parsing
 
     names = ("parse", "save", "load", "extract", "apply_edits", "check_assets")
     interfaces = {n: str(inspect.signature(getattr(parsing, n))) for n in names}
-    REPORT.mkdir(parents=True, exist_ok=True)
-    (REPORT / "interfaces.json").write_text(json.dumps(interfaces, indent=2), encoding="utf8")
+    (parser_artifacts / "interfaces.json").write_text(json.dumps(interfaces, indent=2), encoding="utf8")
     return parsing
 
 
@@ -104,11 +100,10 @@ def memory(case, detail):
 
 
 @pytest.fixture
-def case_output_dir(request: pytest.FixtureRequest) -> Path:
-    case_dir = BLOCK_F_RESULTS / request.node.name
-    if case_dir.exists():
-        shutil.rmtree(case_dir)
-    case_dir.mkdir(parents=True, exist_ok=True)
+def case_output_dir(request: pytest.FixtureRequest, parser_artifacts: Path) -> Path:
+    number = int(re.match(r"test_case_(\d+)_", request.node.name)[1])
+    case_dir = parser_artifacts / SCENARIO_DIRS[number] / "steps"
+    case_dir.mkdir(parents=True)
     return case_dir
 
 
@@ -117,15 +112,13 @@ def case_report(request: pytest.FixtureRequest, case_output_dir: Path) -> CaseRe
     return CaseReport(request.node.name, case_output_dir)
 
 
-# A/C/E: text, tables and document sources.
-
 NEG = {"corrupt", "encrypted", "docm", "dotx"}
-ROUND = [c for c in cases(1, 42) if c[1] not in NEG]
+ROUND = [case for case in catalogued_fixtures() if case[1] not in NEG]
 
 
 @pytest.mark.parametrize("case", ROUND, ids=case_id)
 @pytest.mark.parametrize("force", [False, True], ids=["normal", "force"])
-def test_roundtrip(case, force, src, api, memory, tmp_path, detail, request):
+def test_roundtrip(case, force, src, api, memory, tmp_path, detail, parser_artifacts, render_documents):
     n, v = case
 
     def digest():
@@ -140,9 +133,10 @@ def test_roundtrip(case, force, src, api, memory, tmp_path, detail, request):
     else:
         written = api.apply_edits(str(src), str(dst), text)
     assert Path(written) == dst and initial == digest()
-    visual = request.config.getoption("--visual") and not request.config.getoption("--no-visual")
-    label = f"{n:02d}-{v}-" + ("force" if force else "normal")
-    result = compare(src, dst, visual=visual, shots=REPORT / "screenshots" / label)
+    visual = render_documents
+    mode = "force" if force else "normal"
+    report_dir = parser_artifacts / SCENARIO_DIRS[n] / v / mode
+    result = compare_structure(src, dst, visual=visual, shots=report_dir / "screenshots")
     result["check_assets"] = (
         api.check_assets(str(src), str(dst)) if dst.exists() else None
     )
@@ -156,9 +150,9 @@ def test_roundtrip(case, force, src, api, memory, tmp_path, detail, request):
         for page in pages:
             if page.get("screenshot"):
                 page["screenshot"] = (
-                    Path(page["screenshot"]).relative_to(REPORT).as_posix()
+                    Path(page["screenshot"]).relative_to(report_dir).as_posix()
                 )
-    path = REPORT / "details" / (label + ".json")
+    path = report_dir / "report.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps(result, ensure_ascii=False, indent=2, default=str), encoding="utf8"
@@ -168,7 +162,7 @@ def test_roundtrip(case, force, src, api, memory, tmp_path, detail, request):
         metric=json.dumps(result["metrics"]),
         level=", ".join(dict.fromkeys(d["level"] for d in diff))
         or ("1–7" if visual else "1–6"),
-        details=str(path.relative_to(REPORT)),
+        details=str(path),
         visual="включён" if visual else "отключён",
     )
     if result["visual"]:
@@ -176,7 +170,7 @@ def test_roundtrip(case, force, src, api, memory, tmp_path, detail, request):
             m["screenshot"] for m in result["visual"]["pages"] if m.get("screenshot")
         ]
         if images:
-            detail["screenshot"] = images[0]
+            detail["screenshot"] = str(report_dir / images[0])
     # Сообщения штатного check_assets могут касаться пустых .rels.
     # Они доступны в JSON и отчёте, решение о сохранности принимает семантическая проверка.
     if result["check_assets"]:
@@ -257,55 +251,44 @@ def test_known(case, src, api, tmp_path, detail):
     assert left == right, "Другое изменение оформления"
 
 
-# B/D: all supplied document roundtrips and first/even page headers.
-def _discover_docx_cases() -> list[Path]:
-    return sorted(
-        path
-        for block in ("block_b", "block_d", "block_f")
-        for path in (FIXTURES_ROOT / block).rglob("*.docx")
-    )
-
-
-DOCX_CASES = _discover_docx_cases()
-
-
 @pytest.mark.parametrize(
     "case",
-    DOCX_CASES or [None],
-    ids=[case.relative_to(FIXTURES_ROOT).as_posix() for case in DOCX_CASES] or ["DOCX-файлы-пока-не-добавлены"],
+    ROUNDTRIP_DOCUMENTS or [None],
+    ids=[path.relative_to(FIXTURES_ROOT).as_posix() for _, path in ROUNDTRIP_DOCUMENTS]
+    or ["DOCX-файлы-пока-не-добавлены"],
 )
 @pytest.mark.parametrize("force", [False, True], ids=["without-force", "with-force"])
-def test_docx_roundtrip_preserves_original(case: Path | None, force: bool, request) -> None:
-    """Run every added B/D/F DOCX through extract -> apply_edits -> comparator."""
+def test_docx_roundtrip_preserves_original(case, force, detail, parser_artifacts, render_documents) -> None:
+    """Compare the original and the edited DOCX package."""
     if case is None:
-        pytest.skip(
-            "Пока нет DOCX. Добавь файлы в tests/fixtures/parsing/block_b, block_d или block_f."
-        )
+        pytest.skip("Добавьте DOCX в соответствующую папку сценария в tests/fixtures/parsing/.")
 
-    relative_case = case.relative_to(FIXTURES_ROOT).with_suffix("").as_posix()
-    mode = "force" if force else "no_force"
+    _, source = case
+    relative_case = source.relative_to(FIXTURES_ROOT).with_suffix("")
+    mode = "force" if force else "normal"
 
-    report_dir = REPORTS_ROOT / relative_case / mode
+    report_dir = parser_artifacts / relative_case / mode
 
     docx_output_dir = report_dir / "docx"
     docx_output_dir.mkdir(parents=True, exist_ok=True)
 
-    output = docx_output_dir / f"{case.stem}_{mode}.docx"
+    output = docx_output_dir / f"{source.stem}_{mode}.docx"
 
     # Запускаем парсер
-    extracted_texts = extract(case)
-    apply_edits(case, output, extracted_texts, force=force)
+    extracted_texts = extract(source)
+    apply_edits(source, output, extracted_texts, force=force)
 
     report = compare_docx(
-        case,
+        source,
         output,
-        render=RENDER_COMPARISON,
+        render=render_documents,
         report_dir=report_dir,
     )
     report.write(report_dir / "report.json", report_dir / "report.md")
-    request.node.qa.update(
-        details=str((report_dir / "report.json").resolve()),
-        details_md=str((report_dir / "report.md").resolve()),
+    detail.update(
+        details=str(report_dir / "report.json"),
+        details_md=str(report_dir / "report.md"),
+        visual="включён" if render_documents else "отключён",
     )
 
     assert report.ok, (
@@ -317,12 +300,13 @@ def test_docx_roundtrip_preserves_original(case: Path | None, force: bool, reque
 
 @pytest.mark.parametrize(
     "case",
-    CASE_30_FILES or [None],
-    ids=[path.name for path in CASE_30_FILES] or ["case-30-пока-не-добавлен"],
+    HEADER_DOCUMENTS or [None],
+    ids=[path.relative_to(FIXTURES_ROOT / SCENARIO_DIRS[30]).as_posix() for path in HEADER_DOCUMENTS]
+    or ["case-30-пока-не-добавлен"],
 )
 def test_case_30_first_and_even_page_headers_are_not_extracted(case: Path | None) -> None:
     if case is None:
-        pytest.skip("Добавь DOCX для сценария 30 в tests/fixtures/parsing/block_d/.")
+        pytest.skip("Добавьте DOCX в tests/fixtures/parsing/page_headers/.")
 
     document = Document(case)
     special_header_texts: list[str] = []

@@ -179,43 +179,58 @@ tests/
 
 | Файл | Назначение |
 |---|---|
-| `tests/parser_support/docx_comparator.py` | Реализация сравнения двух DOCX на уровне ZIP-пакета, связей OOXML, бинарных ресурсов, XML и, при включённом режиме, визуального представления страниц |
+| `tests/support/parser/comparison/` | Сравнение двух DOCX на уровне ZIP-пакета, OOXML, структуры, оформления и рендера |
 | `tests/test_parser_comparator.py` | Проверки самого компаратора: идентичные документы, изменение текста и изображения, запись JSON/Markdown-отчётов, а также ожидаемое отличие при `force=True` для абзаца с inline-картинкой |
 | `tests/test_parser.py` | Все сценарии A–F: текст, таблицы, изображения, источники DOCX, roundtrip, колонтитулы D30, правки F43–F45 и Docling F46–F50 |
-| `tests/parser_support/case_report.py` | Общий механизм подробных Markdown-отчётов для F43–F50 |
-| `tests/parser_support/reporting.py` | Единый HTML/CSV/JSON-отчёт A–F и маркеры групп |
+| `tests/support/parser/catalog.py` | Названия сценариев, расположение входных файлов и соответствие группам ТЗ |
+| `tests/support/parser/case_report.py` | Подробные Markdown-отчёты пошаговых проверок |
+| `tests/support/parser/pytest_plugin.py` | Единый HTML/CSV/JSON-отчёт и маркеры групп |
 
-Тестовые документы и компараторы из архива A/C/E остаются в `tests/qa_ace/`,
-но сами тесты физически объединены с B/D/F в `tests/test_parser.py`.
+### Где размещать тестовые документы
 
-### Где размещать DOCX для общего round-trip теста
-
-Общий тест рекурсивно ищет все файлы с расширением `.docx` в трёх каталогах:
+В `tests/fixtures/parsing/` есть отдельная папка для каждого сценария с
+файлами. Варианты одного сценария и их ресурсы лежат рядом:
 
 ```text
  tests/
  └── fixtures/
      └── parsing/
-         ├── expectations.json       # необязательный файл с ожидаемыми отличиями
-         ├── block_b/                # сценарии B12–B21
-         ├── block_d/                # сценарии D29–D37
-         └── block_f/                # дополнительные DOCX для общего round-trip
+         ├── mixed_formatting/
+         │   └── 01-base.docx
+         ├── external_image/
+         │   ├── case_17_external_image.docx
+         │   └── case_17_source.jpg
+         ├── page_headers/
+         │   ├── case_30_headers.docx
+         │   └── case_30_headers_first.docx
+         └── document_origins/
+             ├── 38-google-docs.docx
+             └── 38-libreoffice.docx
 ```
 
-Размещай каждый ручной тестовый документ в соответствующей папке блока. Вложенные подпапки разрешены: поиск выполняется рекурсивно. Имена DOCX для общего round-trip теста могут быть произвольными.
+Имена папок перечислены в `tests/support/parser/catalog.py`. Для сценариев
+с автопоиском (`roundtrip_documents`) подходят произвольные имена DOCX и
+вложенные подпапки. Для сценариев с фиксированными вариантами используются
+имена из `fixture_path()`.
 
 Каждый найденный DOCX проходит два независимых прогона:
 
-- `force=False` (`no_force`) — проверяется пересохранение документа без принудительной переписи неизменившегося текста;
+- `force=False` (`normal`) — проверяется пересохранение документа без принудительной переписи неизменившегося текста;
 - `force=True` (`force`) — проверяется механизм переписи текста `_set_text`, даже когда извлечённый текст совпадает с исходным.
 
-Для каждого исходного DOCX создаётся отдельный каталог результатов. Его структура повторяет относительный путь файла внутри `tests/fixtures/parsing/`, а внутри находятся подпапки `no_force` и `force`.
+Для генерации недостающих воспроизводимых файлов:
 
-Если DOCX-файлов в трёх папках нет, параметризованный round-trip тест будет `SKIPPED`. Это не означает, что остальные тестовые модули не запускаются: компаратор и специальные тесты F могут выполняться независимо от наличия ручных DOCX.
+```sh
+uv run --frozen python -m tests.support.parser.generate_fixtures
+```
+
+Для генерации отдельных вариантов нужны внешние инструменты: LibreOffice,
+Node.js с пакетом `docx` или `msoffcrypto-tool` для зашифрованного образца.
+Ручные варианты Google Docs и Pages генератор пропускает.
 
 ### Специальная проверка D30
 
-Проверка D30 в `tests/test_parser.py` отдельно ищет в `tests/fixtures/parsing/block_d/` все файлы, имена которых начинаются с `case_30` и заканчиваются на `.docx`. Поиск выполняется и во вложенных папках.
+Проверка D30 в `tests/test_parser.py` отдельно ищет DOCX в `tests/fixtures/parsing/page_headers/`, включая вложенные папки.
 
 Можно положить четыре самостоятельных документа:
 
@@ -239,40 +254,18 @@ case_30_04_first_odd_even_different.docx
 
 ### Специальные тесты F43–F50
 
-Для специальных тестов F43–F50 **не нужно вручную создавать DOCX и помещать их в `tests/fixtures/parsing/block_f/`**. Тестовые модули генерируют входные документы программно:
+Для специальных тестов F43–F50 входные документы генерируются автоматически:
 
 - F43–F45 создают DOCX с тремя абзацами и проверяют варианты `edits`, запись `\t`/`\n` и изменение порядка абзацев между `extract()` и `apply_edits()`;
 - F46–F50 создают DOCX для проверки `parse()`, `save()` и `load()`;
 - для F48 тест автоматически генерирует изображение и проверяет доступность картинки после перемещения файла разметки и каталога ресурсов.
 
-В отличие от `tmp_path`, результаты этих специальных тестов сохраняются в постоянном каталоге проекта:
-
-```text
-test-results/
-└── parsing/
-    └── block_f/
-        ├── test_case_43_empty_unknown_partial_and_empty_string_edits/
-        ├── test_case_44_tabs_and_newlines_are_written_literally/
-        ├── test_case_45_changed_source_can_shift_paragraph_ids/
-        ├── test_case_46_parse_is_deterministic/
-        ├── test_case_47_save_then_load_preserves_markdown/
-        ├── test_case_48_load_works_after_moving_markup_and_assets/
-        ├── test_case_49_two_saves_do_not_overwrite_each_other/
-        └── test_case_50_save_load_document_without_images_or_tables/
-```
-
-В этих каталогах находятся созданные исходные DOCX и артефакты соответствующего сценария: обработанные DOCX, сохранённая разметка и каталоги ресурсов — в зависимости от теста. Для F43–F50 создаётся `report.md` с шагами, метриками и ошибками; ссылки на него включены в общую сводку `test-results/report.html`.
-
-Перед каждым запуском каждый тест очищает **только собственный** каталог с именем `test_case_...` и создаёт его заново. Результаты остальных сценариев F не удаляются. Не храни в этих автоматически очищаемых каталогах ручные материалы, которые нужно сохранить.
+Результаты (сгенерированный DOCX, разметка, ресурсы и пошаговый `report.md`)
+остаются в `cases/run-*/<сценарий>/steps/` внутри каталога отчёта.
 
 F46–F50 требуют Docling в корневом окружении (`uv sync --extra parser --frozen`).
 Без него пропускаются только эти пять тестов, остальные сценарии общего файла
 продолжают выполняться. F43–F45 от Docling не зависят.
-
-Важно различать папку `tests/fixtures/parsing/block_f/` и папку `test-results/parsing/block_f/`:
-
-- первая предназначена для ручных DOCX, которые должен подобрать общий round-trip тест;
-- вторая предназначена для файлов, автоматически созданных специальными тестами F43–F50.
 
 ### Что проверяет компаратор
 
@@ -339,66 +332,52 @@ uv run --extra parser --frozen pytest tests/test_parser.py --no-visual -v
 
 ### Запуск всех тестов парсера с визуальным сравнением
 
-Визуальное сравнение A/C/E включается флагом `--visual`, а общего roundtrip
-B/D — переменной `PARSER_COMPARE_RENDER=1`. Специальные тесты F43–F50
-не начинают рендерить свои документы из-за этих настроек.
+Флаг `--visual` включает рендер для обоих видов roundtrip-проверки. Для
+совместимости поддерживается `PARSER_COMPARE_RENDER=1`; `--no-visual`
+явно отключает рендер.
 
 ```sh
-PARSER_COMPARE_RENDER=1 uv run --extra parser --frozen pytest tests/test_parser.py --visual -v
+uv run --extra parser --frozen pytest tests/test_parser.py --visual -v
 ```
 
 Можно запустить только общий round-trip тест с визуальным сравнением:
 
 ```sh
-PARSER_COMPARE_RENDER=1 uv run --extra parser --frozen pytest tests/test_parser.py -k test_docx_roundtrip_preserves_original -v
+uv run --extra parser --frozen pytest tests/test_parser.py --visual -k test_docx_roundtrip_preserves_original -v
 ```
 
 ### Где сохраняются результаты
 
-По умолчанию общий round-trip тест сохраняет результаты в `test-results/parsing/`. Для каждого DOCX создаётся папка по его относительному пути внутри `tests/fixtures/parsing/`, а в ней — `no_force` и `force`.
-
-Пример для `tests/fixtures/parsing/block_d/case_30_01_common_header.docx`:
+По умолчанию `pytest` пишет общую сводку в `test-results/`. Для подробных
+результатов создаётся новая папка `cases/run-*` при каждом прогоне.
 
 ```text
 test-results/
-└── parsing/
-    └── block_d/
-        └── case_30_01_common_header/
-            ├── no_force/
-            │   ├── docx/
-            │   │   └── case_30_01_common_header_no_force.docx
-            │   ├── report.json
-            │   ├── report.md
-            │   ├── original/          # при включённом визуальном сравнении
-            │   │   ├── case_30_01_common_header.pdf
-            │   │   └── case_30_01_common_header_page_001.png
-            │   ├── result/            # при включённом визуальном сравнении
-            │   │   ├── case_30_01_common_header_no_force.pdf
-            │   │   └── case_30_01_common_header_no_force_page_001.png
-            │   └── diff/              # при включённом визуальном сравнении
-            │       └── page_001_diff.png
-            └── force/
-                └── ...
+├── report.html
+├── results.csv
+├── results.json
+└── cases/
+    └── run-…/
+        ├── mixed_formatting/base/normal/report.json
+        ├── page_headers/case_30_headers/force/report.md
+        └── markup_roundtrip/steps/report.md
 ```
 
-В каждой папке режима `report.json` и `report.md` содержат результаты сравнения. Визуальные PNG с разницей сохраняются в `diff/page_XXX_diff.png`; рядом лежат PDF и PNG-рендеры исходного и обработанного файлов.
-
-Путь для отчётов общего round-trip теста можно переопределить переменной `PARSER_TEST_REPORTS`. Например:
+Путь к сводке и подробным результатам меняется одним флагом:
 
 ```sh
-PARSER_TEST_REPORTS=test-results/parsing uv run --extra parser --frozen pytest tests/test_parser.py -k test_docx_roundtrip_preserves_original -v
+uv run --extra parser --frozen pytest tests/test_parser.py --parser-report-dir test-results/my-run
 ```
 
-Если переменная не задана, используется `test-results/parsing/` в корне репозитория. При повторном запуске отчёты и выходные DOCX с теми же именами перезаписываются.
-
-Специальные тесты F43–F50 сохраняют свои файлы отдельно — см. `test-results/parsing/block_f/` выше. Тесты `test_parser_comparator.py` используют временные каталоги Pytest (`tmp_path`), поэтому их тестовые DOCX и JSON/Markdown-файлы удаляются после завершения теста и не образуют постоянный отчёт в `test-results/`.
+В `app/main.ipynb` каждому запуску автоматически выделяется свой каталог
+под `test-results/notebook/`, включая сводку и лог.
 
 ### Ручное сравнение двух DOCX
 
 Компаратор можно запустить отдельно из корня репозитория:
 
 ```sh
-uv run --extra parser --frozen python -m tests.parser_support.docx_comparator original.docx edited.docx --render
+uv run --extra parser --frozen python -m tests.support.parser.comparison.xml original.docx edited.docx --render
 ```
 
 По умолчанию ручной запуск сохраняет отчёты в `test-results/docx-compare/report.json` и `test-results/docx-compare/report.md`, а файлы рендера — в `test-results/docx-compare/`. Пути можно переопределить аргументами `--report-dir`, `--json-out` и `--markdown-out`. Порог визуальных отличий задаётся аргументом `--max-changed-pixel-ratio` (по умолчанию `0.001`).

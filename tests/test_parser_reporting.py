@@ -17,11 +17,10 @@ def test_combined_report_includes_all_groups_and_pytest_outcomes(tmp_path):
     artifact.parent.mkdir()
     artifact.write_text("Detailed report")
     (suite / "test_parser.py").write_text(
-        "from pathlib import Path\n"
         "import pytest\n"
         "@pytest.mark.parametrize('case', [(1, 'a'), (22, 'c'), (38, 'e')])\n"
         "def test_roundtrip(case): pass\n"
-        "@pytest.mark.parametrize('case', [Path('case_12_image.docx')])\n"
+        "@pytest.mark.parametrize('case', [(12, 'image')])\n"
         "@pytest.mark.parametrize('force', [False, True])\n"
         "def test_docx_roundtrip_preserves_original(case, force):\n"
         "    assert not force, '<unsafe> & failure'\n",
@@ -46,7 +45,7 @@ def test_combined_report_includes_all_groups_and_pytest_outcomes(tmp_path):
         )
     output = tmp_path / "results"
     result = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "tests.parser_support.reporting",
+        [sys.executable, "-m", "pytest", "-q", "-p", "tests.support.parser.pytest_plugin",
          "--parser-report-dir", str(output), str(suite)],
         cwd=tmp_path, env={**os.environ, "PYTHONPATH": str(ROOT)},
         capture_output=True, text=True,
@@ -66,7 +65,7 @@ def test_combined_report_includes_all_groups_and_pytest_outcomes(tmp_path):
     assert "&lt;unsafe&gt;" in html
     assert '<a href="../details/report.md">Подробный отчёт</a>' in html
     filtered = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "tests.parser_support.reporting",
+        [sys.executable, "-m", "pytest", "-q", "-p", "tests.support.parser.pytest_plugin",
          "--parser-report-dir", str(output), "-m", "group_b or group_d", str(suite)],
         cwd=tmp_path, env={**os.environ, "PYTHONPATH": str(ROOT)},
         capture_output=True, text=True,
