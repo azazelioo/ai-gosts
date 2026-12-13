@@ -1,5 +1,4 @@
-﻿import json
-from pathlib import Path
+﻿from pathlib import Path
 import sys
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]

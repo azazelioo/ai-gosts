@@ -1,6 +1,6 @@
 import unittest
 
-from app.agents.style_agent.checks import build_style_summary, run_style_checks
+from app.agents.style_agent.checks import run_style_checks
 from app.agents.style_agent.service import StyleAgentService
 from app.orchestration.pipeline import DocumentPipeline
 from app.schemas.document import DocumentInput, DocumentMeta, Paragraph, Position, Section

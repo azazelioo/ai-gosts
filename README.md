@@ -194,3 +194,34 @@ Project Link: [Document Formatter](https://github.com/art-kors/document-formatte
 ## Third-party code
 
 This repository includes [Document Formatter](https://github.com/art-kors/document-formatter) by Artemii Korsaev, distributed under the MIT license. See the [original license and copyright notice](third-party/document-formatter/LICENSE).
+
+## Локальная разработка, Docker и установщик Windows
+
+### Зависимости (`uv`)
+Зависимости управляются через `pyproject.toml` и `uv.lock` (`requirements-docker.txt` удалён):
+```sh
+uv sync                  # основные зависимости и dev-инструменты (pytest, ruff)
+uv sync --extra ml       # опционально: llama-index, sentence-transformers
+uv run ruff check .      # линтер
+uv run pytest            # тесты
+```
+
+### Docker Compose и локальный режим с Ollama
+* Базовый режим (Mistral API + локальный FastEmbed):
+  ```sh
+  cp .env.example .env
+  docker compose up --build
+  ```
+* Полностью локальный чат через Ollama:
+  ```sh
+  docker compose --profile local-chat up --build
+  ```
+  Кэш моделей (`fastembed` / HuggingFace) сохраняется в volume `model-cache`.
+
+### Установщик Windows (`.exe`)
+* **Сборка через GitHub Actions (с любой ОС):** откройте **Actions -> Build Windows Installer -> Run workflow** и скачайте артефакт `DocumentFormatter-Setup-Windows` (`DocumentFormatter-Setup.exe`).
+* **Локальная сборка на Windows** (нужны `uv` и Inno Setup 6):
+  ```powershell
+  .\packaging\windows\build.ps1
+  ```
+* После установки приложение запускает локальный сервер на свободном порту (`127.0.0.1:8000+`), открывает браузер автоматически и хранит пользовательские данные и кэш в `%LOCALAPPDATA%\DocumentFormatter`.

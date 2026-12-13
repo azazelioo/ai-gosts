@@ -3,7 +3,7 @@ import html
 import re
 import zipfile
 from io import BytesIO
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 from app.schemas.document import DocumentInput, Paragraph, Position, Section
 from app.schemas.issue import Issue, SuggestedFix

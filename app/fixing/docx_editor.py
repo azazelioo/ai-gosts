@@ -12,9 +12,6 @@ from app.utils.text import normalize_whitespace
 
 def apply_fixes_to_source_docx(file_bytes: bytes, document: DocumentInput, issues: List[Issue]) -> bytes:
     from docx import Document
-    from docx.document import Document as DocumentType
-    from docx.table import _Cell, Table
-    from docx.text.paragraph import Paragraph
 
     source = Document(BytesIO(file_bytes))
     fixed = apply_fixes(document, issues)
@@ -1044,7 +1041,7 @@ def _find_paragraph_by_text(document, text: str):
 
 def _iter_paragraphs(parent) -> Iterable:
     from docx.document import Document as DocumentType
-    from docx.table import _Cell, Table
+    from docx.table import _Cell
 
     if isinstance(parent, DocumentType):
         for paragraph in parent.paragraphs:

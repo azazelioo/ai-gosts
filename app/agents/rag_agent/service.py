@@ -24,10 +24,11 @@ Usage:
 
 from __future__ import annotations
 
-import os
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Union, TYPE_CHECKING
+from typing import Any, Dict, List, Optional, Union, TYPE_CHECKING
+
+from app.utils.paths import get_chroma_dir
 
 from .retriever import (
     DEFAULT_GRAPH_CONFIG,
@@ -46,7 +47,6 @@ if TYPE_CHECKING:
     from app.llm.base import EmbeddingProvider, LLMProvider
     from app.schemas.agent_result import AgentResult
     from app.schemas.document import DocumentInput
-    from app.standards.graph_builder import KnowledgeGraph
     from app.standards.ingest import StandardArtifacts, StandardIngestor
     from app.standards.registry import StandardRegistry
 
@@ -100,7 +100,6 @@ class MarkdownLoader(DocumentLoader):
     """Loader for Markdown files with section splitting."""
 
     def load(self, source: Union[str, Path], **kwargs) -> List[Dict[str, Any]]:
-        import re
         path = Path(source)
         with open(path, 'r', encoding=kwargs.get('encoding', 'utf-8')) as f:
             text = f.read()
@@ -364,7 +363,7 @@ class GraphRAGService:
         # Configurations (removing hardcoded values)
         self._graph_config = graph_config or DEFAULT_GRAPH_CONFIG
         self._indexrag_config = indexrag_config or DEFAULT_INDEXRAG_CONFIG
-        self._persist_directory = persist_directory or "./app/storage/chroma"
+        self._persist_directory = persist_directory or str(get_chroma_dir())
 
         # Standard components (imported lazily to avoid hard dependencies)
         self.ingestor: Optional['StandardIngestor'] = None

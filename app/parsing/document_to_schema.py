@@ -7,12 +7,12 @@ from app.schemas.document import DocumentInput, DocumentMeta, FigureItem, Paragr
 
 
 SECTION_PATTERN = re.compile(r'^(?P<number>\d+(?:\.\d+)*)\s+(?P<title>[^\n]{1,200})$')
-APPENDIX_PATTERN = re.compile('^(?:\u041f\u0420\u0418\u041b\u041e\u0416\u0415\u041d\u0418\u0415|\u041f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435)\s+(?P<number>[A-Z\u0410-\u042f\u0401])(?:\s*[\u2013-]?\s*(?P<title>.*))?$')
+APPENDIX_PATTERN = re.compile('^(?:\u041f\u0420\u0418\u041b\u041e\u0416\u0415\u041d\u0418\u0415|\u041f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435)\\s+(?P<number>[A-Z\u0410-\u042f\u0401])(?:\\s*[\u2013-]?\\s*(?P<title>.*))?$')
 FIGURE_PATTERN = re.compile(
-    '^(?:\u0420\u0438\u0441\u0443\u043d\u043e(?:\u043a)?|\u0420\u0438\u0441\.?|\u0440\u0438\u0441\.?)\s*(?P<number>\d+(?:\.\d+)*)\s*[\u2014\u2013-]?\s*(?P<title>.*)$',
+    '^(?:\u0420\u0438\u0441\u0443\u043d\u043e(?:\u043a)?|\u0420\u0438\u0441\\.?|\u0440\u0438\u0441\\.?)\\s*(?P<number>\\d+(?:\\.\\d+)*)\\s*[\u2014\u2013-]?\\s*(?P<title>.*)$',
     re.IGNORECASE,
 )
-TABLE_PATTERN = re.compile('^(?:\u0422\u0430\u0431\u043b\u0438\u0446(?:\u0430)?)\s+(?P<number>\d+(?:\.\d+)*)\s*[\u2013-]?\s*(?P<title>.*)$', re.IGNORECASE)
+TABLE_PATTERN = re.compile('^(?:\u0422\u0430\u0431\u043b\u0438\u0446(?:\u0430)?)\\s+(?P<number>\\d+(?:\\.\\d+)*)\\s*[\u2013-]?\\s*(?P<title>.*)$', re.IGNORECASE)
 _HEADING_STYLE_HINTS = ('heading', '\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043e\u043a')
 
 _CANONICAL_UNNUMBERED_HEADINGS = {

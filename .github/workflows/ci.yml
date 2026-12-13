@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Run ruff
+        run: uv run ruff check .
+
+      - name: Run pytest
+        run: uv run pytest
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yaml
+        run: docker compose config --quiet
+
+      - name: Build Docker image
+        run: docker build -t document-formatter:ci .
+
+      - name: Smoke test container
+        run: |
+          docker run -d --name app-smoke -p 8000:8000 document-formatter:ci
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8000/health 2>/dev/null; then
+              echo ""
+              break
+            fi
+            if [ "$i" -eq 20 ]; then
+              echo "Healthcheck timed out"
+              docker logs app-smoke
+              exit 1
+            fi
+            sleep 1
+          done
+          code=$(curl -sS -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/)
+          echo "GET / -> HTTP $code"
+          if [ "$code" -ne 200 ]; then
+            docker logs app-smoke
+            exit 1
+          fi
+
+      - name: Cleanup container
+        if: always()
+        run: docker rm -f app-smoke || true

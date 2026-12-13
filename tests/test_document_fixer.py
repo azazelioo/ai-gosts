@@ -276,7 +276,7 @@ class DocumentFixerTests(unittest.TestCase):
         self.assertIn('формуле (1)', fixed_reference.text)
         self.assertEqual(fixed_explanation.text, 'где a - коэффициент')
 
-    
+
     def test_apply_fixes_to_source_docx_moves_inline_formula_to_separate_centered_paragraph(self) -> None:
         source = WordDocument()
         source.add_paragraph('\u0420\u0430\u0441\u0447\u0435\u0442 \u0432\u044b\u043f\u043e\u043b\u043d\u044f\u044e\u0442 \u043f\u043e \u0432\u044b\u0440\u0430\u0436\u0435\u043d\u0438\u044e F(x) = a + b + c.')
@@ -610,7 +610,7 @@ class DocumentFixerTests(unittest.TestCase):
     def test_apply_fixes_to_source_docx_does_not_rewrite_native_math_formula_text(self) -> None:
         source = WordDocument()
         source.add_paragraph('?????? ????????? ?? ??????? (4).')
-        formula = source.add_paragraph(r'D = \frac{\sum_{i=1}^{n} (x_i - \bar{x})^2}{n} (4)')
+        source.add_paragraph(r'D = \frac{\sum_{i=1}^{n} (x_i - \bar{x})^2}{n} (4)')
         source.add_paragraph('??????????? ???????')
 
         buffer = BytesIO()
