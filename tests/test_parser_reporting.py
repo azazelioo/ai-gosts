@@ -60,8 +60,10 @@ def test_combined_report_includes_all_groups_and_pytest_outcomes(tmp_path):
     with (output / "results.csv").open(encoding="utf-8-sig", newline="") as stream:
         assert len(list(csv.DictReader(stream))) == len(rows)
     html = (output / "report.html").read_text()
+    readme = (ROOT / "app" / "README.md").read_text(encoding="utf-8").splitlines()
     for group in "ABCDEF":
-        assert f"<h2>{group}</h2>" in html
+        heading = next(line.removeprefix("### ") for line in readme if line.startswith(f"### {group}. "))
+        assert f"<h2>{heading}</h2>" in html
     assert "&lt;unsafe&gt;" in html
     assert '<a href="../details/report.md">Подробный отчёт</a>' in html
     filtered = subprocess.run(

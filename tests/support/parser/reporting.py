@@ -6,6 +6,16 @@ from urllib.parse import quote
 
 from .catalog import GROUPS
 
+# Названия разделов из app/README.md.
+GROUP_TITLES = {
+    "A": "Текст внутри абзаца",
+    "B": "Картинки и объекты",
+    "C": "Таблицы",
+    "D": "Разметка страницы",
+    "E": "Файлы и источники",
+    "F": "Конвейер и правки",
+}
+
 STYLE = """
 body{font:15px/1.45 system-ui;color:#203147;margin:2rem auto;padding:0 1rem;max-width:1600px}
 h1{font-size:2rem;margin-bottom:.25em}h2{margin:1.75em 0 .4em}table{width:100%;border-collapse:collapse}
@@ -48,7 +58,7 @@ def render(rows):
         counts = Counter(r["status"] for r in selection)
         page.append(
             "<h2>"
-            + e(group)
+            + e(f"{group}. {GROUP_TITLES[group]}")
             + "</h2><p>"
             + " · ".join(
                 f'<b class="{status}">{counts[status]} {status}</b>'
