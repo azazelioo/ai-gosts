@@ -1,13 +1,14 @@
 import socket
+from unittest.mock import Mock
 
 import pytest
 
 import launcher
 from app.agents.rag_agent.service import GraphRAGService
+from app.llm.base import EmbeddingProvider, LLMProvider
 from app.standards import storage
 from app.standards.registry import StandardRegistry
 from app.utils import paths
-from tests.support.fake_provider import FakeProvider
 
 
 def test_default_paths_in_dev_mode(monkeypatch):
@@ -31,10 +32,9 @@ def test_paths_override_via_app_data_dir(monkeypatch, tmp_path):
 
 def test_rag_service_uses_dynamic_chroma_dir(monkeypatch, tmp_path):
     monkeypatch.setenv("APP_DATA_DIR", str(tmp_path))
-    provider = FakeProvider()
     service = GraphRAGService(
-        llm_provider=provider,
-        embedding_provider=provider,
+        llm_provider=Mock(spec_set=LLMProvider),
+        embedding_provider=Mock(spec_set=EmbeddingProvider),
         registry=StandardRegistry(),
     )
     assert service._persist_directory == str(tmp_path / "storage" / "chroma")

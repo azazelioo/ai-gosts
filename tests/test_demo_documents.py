@@ -1,11 +1,12 @@
 ﻿from pathlib import Path
 import unittest
+from unittest.mock import Mock
 
+from app.llm.base import EmbeddingProvider, LLMProvider
 from app.orchestration.pipeline import DocumentPipeline
 from app.schemas.document import DocumentInput
 from app.standards.ingest import StandardIngestor
 from app.standards.registry import StandardRegistry
-from tests.support.fake_provider import FakeProvider
 
 
 FIXTURES_DIR = Path('tests/fixtures/documents')
@@ -15,7 +16,13 @@ class DemoDocumentsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         StandardIngestor().ingest_pdf('gost_7_32_2017')
-        cls.pipeline = DocumentPipeline(llm_provider=FakeProvider(), registry=StandardRegistry())
+        embeddings = Mock(spec_set=EmbeddingProvider)
+        cls.addClassCleanup(embeddings.embed.assert_not_called)
+        cls.pipeline = DocumentPipeline(
+            llm_provider=Mock(spec_set=LLMProvider, **{"chat.return_value": "ok"}),
+            embedding_provider=embeddings,
+            registry=StandardRegistry(),
+        )
 
     def test_demo_figure_caption_document(self) -> None:
         result = self.pipeline.analyze_document(self._load('demo_figure_caption.json'))

@@ -5,11 +5,11 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from app.orchestration.pipeline import DocumentPipeline
+from dotenv import load_dotenv
+
+from app.api.dependencies import get_pipeline
 from app.schemas.document import DocumentInput
 from app.standards.ingest import StandardIngestor
-from app.standards.registry import StandardRegistry
-from tests.support.fake_provider import FakeProvider
 
 
 FIXTURES_DIR = PROJECT_ROOT / 'tests' / 'fixtures' / 'documents'
@@ -20,13 +20,13 @@ def load_document(path: Path) -> DocumentInput:
 
 
 def main() -> None:
-    StandardIngestor().ingest_pdf('gost_7_32_2017')
-    pipeline = DocumentPipeline(llm_provider=FakeProvider(), registry=StandardRegistry())
-
     fixture_paths = sorted(FIXTURES_DIR.glob('*.json'))
     if not fixture_paths:
         print('No demo documents found.')
         return
+    load_dotenv(PROJECT_ROOT / '.env')
+    StandardIngestor().ingest_pdf('gost_7_32_2017')
+    pipeline = get_pipeline()
 
     for path in fixture_paths:
         document = load_document(path)

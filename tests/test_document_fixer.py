@@ -6,16 +6,17 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Mm, Pt, RGBColor
 from pathlib import Path
 import unittest
+from unittest.mock import Mock
 import zipfile
 
 from app.fixing.docx_editor import apply_fixes_to_source_docx
 from app.fixing.document_fixer import apply_fixes, build_corrected_docx
+from app.llm.base import EmbeddingProvider, LLMProvider
 from app.orchestration.pipeline import DocumentPipeline
 from app.parsing.document_to_schema import parse_docx_to_document
 from app.schemas.document import DocumentInput
 from app.standards.ingest import StandardIngestor
 from app.standards.registry import StandardRegistry
-from tests.support.fake_provider import FakeProvider
 
 
 def _add_page_field(paragraph) -> None:
@@ -56,7 +57,13 @@ class DocumentFixerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         StandardIngestor().ingest_pdf('gost_7_32_2017')
-        cls.pipeline = DocumentPipeline(llm_provider=FakeProvider(), registry=StandardRegistry())
+        embeddings = Mock(spec_set=EmbeddingProvider)
+        cls.addClassCleanup(embeddings.embed.assert_not_called)
+        cls.pipeline = DocumentPipeline(
+            llm_provider=Mock(spec_set=LLMProvider, **{"chat.return_value": "ok"}),
+            embedding_provider=embeddings,
+            registry=StandardRegistry(),
+        )
 
     def test_apply_fixes_corrects_common_issues(self) -> None:
         document = DocumentInput.model_validate_json(

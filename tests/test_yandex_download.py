@@ -33,12 +33,10 @@ def test_download_public_folder_preserves_existing_files(tmp_path, monkeypatch):
         if url == downloader.API and params["path"] == "/":
             return Response({"type": "dir", "_embedded": {
                 "items": [
-                    {"name": "existing.docx", "path": "/existing.docx"},
-                    {"name": "new.docx", "path": "/new.docx"},
+                    {"name": "existing.docx", "path": "/existing.docx", "type": "file"},
+                    {"name": "new.docx", "path": "/new.docx", "type": "file"},
                 ], "total": 2,
             }})
-        if url == downloader.API:
-            return Response({"type": "file"})
         if url == downloader.API + "/download":
             return Response({"href": "https://example.test/download"})
         return Response(content=b"new")
@@ -50,23 +48,26 @@ def test_download_public_folder_preserves_existing_files(tmp_path, monkeypatch):
     assert sum(url == downloader.API + "/download" for url, _ in calls) == 1
 
 
-def test_default_destination_accepts_flat_fixture_links(tmp_path, monkeypatch):
-    from tests.support.parser import catalog
-
-    fixture_root = tmp_path / downloader.DEFAULT_DEST
+def test_download_default_fixture_tree(tmp_path, monkeypatch):
     monkeypatch.setattr(downloader, "ROOT", tmp_path)
-    monkeypatch.setattr(catalog, "FIXTURES_ROOT", fixture_root)
-    monkeypatch.setenv("YANDEX_DISK_PUBLIC_URL", "https://disk.yandex.ru/d/example")
-    monkeypatch.setenv("YANDEX_DISK_DEST", str(downloader.LEGACY_DEST))
+    monkeypatch.delenv("YANDEX_DISK_PUBLIC_URL", raising=False)
+    monkeypatch.delenv("YANDEX_DISK_DEST", raising=False)
 
-    def get(url, **kwargs):
+    def get(url, params=None, **kwargs):
         if url == downloader.API:
-            return Response({"type": "file", "name": "41-base.docx"})
+            assert params["public_key"] == downloader.DEFAULT_PUBLIC_URL
+            item = {
+                "/fixtures": {"name": "documents", "path": "/fixtures/documents", "type": "dir"},
+                "/fixtures/documents": {
+                    "name": "demo.json", "path": "/fixtures/documents/demo.json", "type": "file",
+                },
+            }[params["path"]]
+            return Response({"type": "dir", "_embedded": {"items": [item], "total": 1}})
         if url == downloader.API + "/download":
+            assert params["path"] == "/fixtures/documents/demo.json"
             return Response({"href": "https://example.test/download"})
         return Response(content=b"fixture")
 
     monkeypatch.setattr(downloader.requests, "get", get)
     downloader.main()
-    assert catalog.fixture_path(41).read_bytes() == b"fixture"
-    assert not (tmp_path / downloader.LEGACY_DEST).exists()
+    assert (tmp_path / "tests/fixtures/documents/demo.json").read_bytes() == b"fixture"

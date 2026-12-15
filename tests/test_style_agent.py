@@ -1,14 +1,15 @@
 import unittest
+from unittest.mock import Mock
 
 from app.agents.style_agent.checks import run_style_checks
 from app.agents.style_agent.service import StyleAgentService
+from app.llm.base import EmbeddingProvider, LLMProvider
 from app.orchestration.pipeline import DocumentPipeline
 from app.schemas.document import DocumentInput, DocumentMeta, Paragraph, Position, Section
 from app.standards.registry import StandardRegistry
-from tests.support.fake_provider import FakeProvider
 
 
-class StructuredStyleProvider(FakeProvider):
+class StructuredStyleProvider(LLMProvider):
     def chat(self, message: str) -> str:
         return """{
   "issues": [
@@ -36,7 +37,7 @@ class StructuredStyleProvider(FakeProvider):
 }"""
 
 
-class LowConfidenceStyleProvider(FakeProvider):
+class LowConfidenceStyleProvider(LLMProvider):
     def chat(self, message: str) -> str:
         return """{
   "issues": [
@@ -54,7 +55,7 @@ class LowConfidenceStyleProvider(FakeProvider):
 }"""
 
 
-class SoftStyleProvider(FakeProvider):
+class SoftStyleProvider(LLMProvider):
     def chat(self, message: str) -> str:
         return """{
   "issues": [
@@ -235,7 +236,13 @@ class StyleAgentTests(unittest.TestCase):
             ],
         )
 
-        pipeline = DocumentPipeline(llm_provider=FakeProvider(), registry=StandardRegistry())
+        embeddings = Mock(spec_set=EmbeddingProvider)
+        self.addCleanup(embeddings.embed.assert_not_called)
+        pipeline = DocumentPipeline(
+            llm_provider=Mock(spec_set=LLMProvider, **{"chat.return_value": "ok"}),
+            embedding_provider=embeddings,
+            registry=StandardRegistry(),
+        )
         result = pipeline.analyze_document(document)
 
         self.assertIn("style", result.summary.by_type)
