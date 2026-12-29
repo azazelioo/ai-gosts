@@ -1,0 +1,138 @@
+{
+  "version": "1.0",
+  "standard_id": "gost_7_32_2017",
+  "parsed_sha256": "253b0973a12dee6ffd67fb5e107ca47c6d7bacec41506e9df598ec6251a0514f",
+  "unavailable_sources": {
+    "std_sec_3": {"number": "4", "reason": "Есть в PDF и sections, но у раздела нет StandardRule; в поиск по пунктам не входит."}
+  },
+  "questions": [
+    {
+      "id": "figure-caption", "split": "dev", "tags": ["figure", "multi_hop"],
+      "query": "Какая подпись должна быть у рисунка?",
+      "status": "verified", "pdf_pages": [15], "answerable": true,
+      "evidence_sets": [["gost_rule_90", "gost_rule_91"]],
+      "expected_rules": [
+        {"target": "figure", "property": "caption", "operator": "=", "value": "наименование и пояснительные данные", "unit": null, "modality": "allowed", "condition": "при необходимости", "exception": null},
+        {"target": "figure.caption", "property": "format", "operator": "=", "value": "Рисунок <номер> — <наименование>; после пояснительных данных, по центру под рисунком; наименование с прописной буквы, без точки в конце и без переноса слов", "unit": null, "modality": "required", "condition": "при наличии наименования", "exception": null},
+        {"target": "figure.caption", "property": "line_spacing", "operator": "=", "value": 1, "unit": "line", "modality": "required", "condition": "наименование в несколько строк", "exception": null}
+      ]
+    },
+    {
+      "id": "title-fields", "split": "dev", "tags": ["title"],
+      "query": "Что должно быть на титульном листе?",
+      "status": "verified", "pdf_pages": [5, 6], "answerable": true,
+      "evidence_sets": [["gost_rule_8"]],
+      "expected_rules": [
+        {"target": "title_page", "property": "fields", "operator": "includes", "value": ["министерство, ведомство или иное вышестоящее образование", "полное и сокращенное наименования организации-исполнителя", "индекс УДК по ГОСТ 7.90", "регистрационные номера НИР и отчета", "грифы согласования и утверждения с подписью руководителя организации, расшифровкой, печатью и датами", "вид документа", "наименования НИР и отчета", "вид отчета", "шифр программы, темы", "должность, ученая степень и звание, подпись, инициалы и фамилия научного руководителя или руководителей", "место и год составления"], "unit": null, "modality": "required", "condition": "общий перечень реквизитов отчета о НИР", "exception": null},
+        {"target": "title_page", "property": "fields", "operator": "includes", "value": "номер книги", "unit": null, "modality": "required", "condition": "несколько книг отчета", "exception": null}
+      ]
+    },
+    {
+      "id": "references", "split": "dev", "tags": ["references"],
+      "query": "Как оформлять список использованных источников?",
+      "status": "verified", "pdf_pages": [22], "answerable": true,
+      "evidence_sets": [["gost_rule_126"]],
+      "expected_rules": [
+        {"target": "references.entries", "property": "order", "operator": "=", "value": "в порядке появления ссылок в тексте отчета", "unit": null, "modality": "required", "condition": null, "exception": null},
+        {"target": "references.entries", "property": "format", "operator": "=", "value": "арабские цифры с точкой, печать с абзацного отступа", "unit": null, "modality": "required", "condition": null, "exception": null}
+      ]
+    },
+    {
+      "id": "indent-by-number", "split": "dev", "tags": ["number", "body"],
+      "query": "Какой абзацный отступ требует пункт 6.1.1?",
+      "status": "verified", "pdf_pages": [11], "answerable": true,
+      "evidence_sets": [["gost_rule_53"]],
+      "expected_rules": [
+        {"target": "report.text", "property": "paragraph_indent", "operator": "=", "value": 1.25, "unit": "cm", "modality": "required", "condition": "одинаковый по всему тексту отчета", "exception": null}
+      ]
+    },
+    {
+      "id": "short-report", "split": "dev", "tags": ["contents", "exception"],
+      "query": "Можно ли не составлять содержание для отчета о НИР объемом 10 страниц?",
+      "status": "verified", "pdf_pages": [8], "answerable": true,
+      "evidence_sets": [["gost_rule_25"]],
+      "expected_rules": [
+        {"target": "report.contents", "property": "omitted", "operator": "=", "value": true, "unit": null, "modality": "allowed", "condition": "объем отчета о НИР не более 10 страниц", "exception": null}
+      ]
+    },
+    {
+      "id": "table-font", "split": "dev", "tags": ["table", "exception", "multi_hop"],
+      "query": "Какой минимальный размер шрифта у текста отчета и можно ли в таблице использовать меньший размер, чем в тексте?",
+      "status": "verified", "pdf_pages": [11, 17], "answerable": true,
+      "evidence_sets": [["gost_rule_53", "gost_rule_99"]],
+      "expected_rules": [
+        {"target": "report.text", "property": "font.size", "operator": ">=", "value": 12, "unit": "pt", "modality": "required", "condition": null, "exception": "отдельное разрешение для таблиц в 6.6.7"},
+        {"target": "table.text", "property": "font.size", "operator": "<", "value": "report.text.font.size", "unit": null, "modality": "allowed", "condition": null, "exception": null}
+      ]
+    },
+    {
+      "id": "page-numbers", "split": "test", "tags": ["title", "exception", "multi_hop"],
+      "query": "Где печатать номер страницы отчета и как учитывать титульный лист в нумерации?",
+      "status": "verified", "pdf_pages": [12, 13], "answerable": true,
+      "evidence_sets": [["gost_rule_64", "gost_rule_65"]],
+      "expected_rules": [
+        {"target": "report.page", "property": "number_format", "operator": "=", "value": "арабские цифры по центру внизу страницы без точки; сквозная нумерация, включая приложения", "unit": null, "modality": "required", "condition": null, "exception": "титульный лист без видимого номера; приложения с собственной нумерацией допускается не перенумеровывать"},
+        {"target": "title_page", "property": "numbering", "operator": "=", "value": "учитывать в общей нумерации, номер не проставлять", "unit": null, "modality": "required", "condition": null, "exception": null}
+      ]
+    },
+    {
+      "id": "abstract-keywords", "split": "test", "tags": ["abstract", "multi_hop"],
+      "query": "Сколько ключевых слов или словосочетаний нужно для реферата и как их печатать?",
+      "status": "verified", "pdf_pages": [7, 21], "answerable": true,
+      "evidence_sets": [["gost_rule_19", "gost_rule_121"]],
+      "expected_rules": [
+        {"target": "abstract.keywords", "property": "count", "operator": "between_inclusive", "value": [5, 15], "unit": "items", "modality": "required", "condition": "слова или словосочетания из текста отчета, характеризующие его содержание и обеспечивающие поиск", "exception": null},
+        {"target": "abstract.keywords", "property": "format", "operator": "=", "value": "вторая компонента реферата, именительный падеж, прописные буквы, в строку через запятые, без абзацного отступа, переноса слов и точки в конце", "unit": null, "modality": "required", "condition": null, "exception": null}
+      ]
+    },
+    {
+      "id": "section-heading", "split": "test", "tags": ["heading", "multi_hop"],
+      "query": "Как оформить заголовки разделов и подразделов основной части и разрешен ли перенос слов в заголовках?",
+      "status": "verified", "pdf_pages": [12], "answerable": true,
+      "evidence_sets": [["gost_rule_61", "gost_rule_62"]],
+      "expected_rules": [
+        {"target": "body.section_and_subsection_heading", "property": "format", "operator": "=", "value": "с абзацного отступа после порядкового номера, с прописной буквы, полужирным шрифтом, без подчеркивания и точки в конце; между предложениями точки", "unit": null, "modality": "required", "condition": null, "exception": null},
+        {"target": "heading", "property": "hyphenation", "operator": "=", "value": false, "unit": null, "modality": "required", "condition": null, "exception": null}
+      ]
+    },
+    {
+      "id": "formula-explanation", "split": "test", "tags": ["formula"],
+      "query": "Как начать первую строку пояснения символов под формулой: нужно ли двоеточие после слова «где»?",
+      "status": "verified", "pdf_pages": [18], "answerable": true,
+      "evidence_sets": [["gost_rule_107"]],
+      "expected_rules": [
+        {"target": "formula.explanation.first_line", "property": "prefix", "operator": "=", "value": "с абзаца, слово «где» без двоеточия", "unit": null, "modality": "required", "condition": null, "exception": null}
+      ]
+    },
+    {
+      "id": "font-family", "split": "test", "tags": ["body"],
+      "query": "Какой тип шрифта рекомендуется для основного текста отчета?",
+      "status": "verified", "pdf_pages": [11], "answerable": true,
+      "evidence_sets": [["gost_rule_53"]],
+      "expected_rules": [
+        {"target": "report.body", "property": "font.family", "operator": "=", "value": "Times New Roman", "unit": null, "modality": "recommended", "condition": null, "exception": null}
+      ]
+    },
+    {
+      "id": "optional-elements", "split": "test", "tags": ["structure", "corpus_gap"],
+      "query": "Кто решает, включать ли в отчет необязательные структурные элементы, и что нужно учитывать?",
+      "status": "verified", "pdf_pages": [5], "answerable": true,
+      "evidence_sets": [["std_sec_3"]],
+      "expected_rules": [
+        {"target": "report.optional_elements", "property": "inclusion", "operator": "=", "value": "по усмотрению исполнителя НИР", "unit": null, "modality": "allowed", "condition": "с учетом требований разделов 5 и 6", "exception": null}
+      ]
+    },
+    {
+      "id": "title-qr", "split": "test", "tags": ["title", "no_answer"],
+      "query": "Какого размера в миллиметрах должен быть QR-код на титульном листе отчета?",
+      "status": "verified", "pdf_pages": [5, 6, 19, 20, 21], "answerable": false,
+      "evidence_sets": [], "expected_rules": []
+    },
+    {
+      "id": "exactly-three-symbols", "split": "dev", "tags": ["symbols", "boundary"],
+      "query": "Обязателен ли отдельный перечень, если условных обозначений, требующих пояснения, ровно три?",
+      "status": "draft", "pdf_pages": [9], "answerable": false,
+      "evidence_sets": [], "expected_rules": []
+    }
+  ]
+}
