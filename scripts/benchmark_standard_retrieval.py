@@ -219,28 +219,46 @@ def markdown(report: dict) -> str:
         "\nТексты восстановлены из parsed.json, это не дословные цитаты PDF.",
     ]
     for name, stats in report["methods"].items():
-        lines.append(
-            f"\n**{name}** — {stats['algorithm']}. Подготовка {stats['prepare_ms']:.3f} мс; "
-            f"медиана поиска {stats['median_search_ms']:.3f} мс."
-        )
+        line = f"\n**{name}** — {stats['algorithm']}."
+        if "dataset" not in report:
+            line += f" Подготовка {stats['prepare_ms']:.3f} мс; медиана поиска {stats['median_search_ms']:.3f} мс."
+        lines.append(line)
     if "dataset" in report:
         data = report["dataset"]
         lines.extend(
             [
                 f"\nРазметка {data['version']}, SHA-256: `{data['sha256']}`",
                 "\nПокрытие = доступные / проверенные отвечаемые. Метрики — только по доступным. «—» = нет оценки.",
-                f"\nГруппа | Покрытие | Метод | Complete@{k} | Recall@{k}",
-                "---|---|---|---|---",
+                "\n## Сравнение методов",
+                f"\nМетод | Покрытие | Complete@{k} | Recall@{k} | Подготовка, мс | Медиана поиска, мс",
+                "---|---|---|---|---|---",
             ]
         )
+        overall = report["summary"]["all"]
+        n = overall["covered"]
+        coverage = f"{n}/{overall['answerable']}" if overall["answerable"] else "—"
+        for name, timings in report["methods"].items():
+            metrics = overall["metrics"].get(name)
+            quality = f"{metrics['complete_count']}/{n} | {metrics['recall_at_k']:.1%}" if metrics else "— | —"
+            lines.append(
+                f"{name} | {coverage} | {quality} | {timings['prepare_ms']:.3f} | {timings['median_search_ms']:.3f}"
+            )
+
+        lines.extend([
+            "\n### По выборкам и тегам",
+            f"\nГруппа | Покрытие | Метод | Complete@{k} | Recall@{k}",
+            "---|---|---|---|---",
+        ])
         for group, stats in report["summary"].items():
+            if group == "all":
+                continue
             n = stats["covered"]
             coverage = f"{n}/{stats['answerable']}" if stats["answerable"] else "—"
             if not n:
                 lines.append(f"{group} | {coverage} | — | — | —")
             for name, metrics in stats["metrics"].items():
                 lines.append(
-                    f"{group} | {coverage} | {name} | {metrics['complete_count']}/{n} | {metrics['recall_at_k']:.3f}"
+                    f"{group} | {coverage} | {name} | {metrics['complete_count']}/{n} | {metrics['recall_at_k']:.1%}"
                 )
 
         differences = []

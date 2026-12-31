@@ -59,8 +59,11 @@ def test_pilot_separates_coverage_and_scoring(tmp_path, monkeypatch):
     bench.main()
     result = tmp_path / "results.json"
     report = json.loads(result.read_text(encoding="utf-8"))
-    assert "Complete@1" in (tmp_path / "report.md").read_text(encoding="utf-8")
+    comparison = (tmp_path / "report.md").read_text(encoding="utf-8")
     summary = report["summary"]
+    metrics = summary["all"]["metrics"]["lexical"]
+    assert "Метод | Покрытие | Complete@1 | Recall@1 | Подготовка, мс | Медиана поиска, мс" in comparison
+    assert f"lexical | 11/12 | {metrics['complete_count']}/11 | {metrics['recall_at_k']:.1%} |" in comparison
     assert summary["all"]["answerable"] == 12
     assert summary["all"]["covered"] == 11
     assert summary["all"]["corpus_gaps"] == ["optional-elements"]
