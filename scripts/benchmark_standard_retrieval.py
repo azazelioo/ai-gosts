@@ -23,6 +23,7 @@ from app.llm.local_provider import LocalProvider
 from app.schemas.standard import ParsedStandard
 from app.standards.retrieval import (
     DenseRetriever,
+    HybridRetriever,
     LexicalRetriever,
     Passage,
     SearchHit,
@@ -32,8 +33,13 @@ from app.standards.retrieval import (
 from app.standards.storage import _safe_path
 
 STORAGE = ROOT / "app/storage"
-MODEL = "DeepPavlov/rubert-base-cased"
-REVISION = "4036cab694767a299f2b9e6492909664d9414229"
+ENCODERS = {
+    "dense": ("DeepPavlov/rubert-base-cased", "4036cab694767a299f2b9e6492909664d9414229"),
+    "mws": ("MTSAIR/RuModernBertBaseTripleMerge", "b34670b0e4d3db74bbb2e4f7607238b05669821e"),
+    "mws-small": ("MTSAIR/RuModernBertSmall", "d3a019b2d1dab84c71763c9eb1bd29635bd0ee37"),
+}
+MODEL_FILES = ["*.json", "vocab.txt", "model.safetensors", "pytorch_model.bin"]
+METHODS = ("lexical", *ENCODERS, "hybrid", "aku", "indexrag")
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
@@ -112,15 +118,15 @@ def load_questions(path: Path, standard_id: str, parsed_sha256: str, ids: set[st
     return {**data.model_dump(exclude={"questions"}), "sha256": digest}, rows
 
 
-class RuBertEncoder:
+class BertEncoder:
     """Inject local weights into LocalProvider so it cannot download or fall back to hash."""
 
-    def __init__(self):
+    def __init__(self, model: str, revision: str):
         os.environ["HF_HUB_OFFLINE"] = "1"
         from huggingface_hub import snapshot_download
         from transformers import AutoModel, AutoTokenizer
 
-        path = snapshot_download(MODEL, revision=REVISION, local_files_only=True)
+        path = snapshot_download(model, revision=revision, allow_patterns=MODEL_FILES, local_files_only=True)
         self.tokenizer = AutoTokenizer.from_pretrained(path, local_files_only=True)
         self.model = AutoModel.from_pretrained(path, local_files_only=True).to("cpu").eval()
 
@@ -143,18 +149,26 @@ class RuBertEncoder:
             return torch.nn.functional.normalize(vector, dim=0) if normalize_embeddings else vector
 
 
-def prepare(method: str, passages: list[Passage]) -> tuple[StandardRetriever, str]:
+def prepare(method: str, passages: list[Passage], generated=None) -> tuple[StandardRetriever, str]:
     if method == "lexical":
         return LexicalRetriever(passages), f"exact number + BM25 (k1={LexicalRetriever.k1}, b={LexicalRetriever.b})"
+    model, revision = ENCODERS["dense" if method in ("hybrid", "aku", "indexrag") else method]
     try:
-        encoder = RuBertEncoder()
+        encoder = BertEncoder(model, revision)
     except Exception as exc:
         raise RuntimeError(
-            f"dense: нужна локальная модель {MODEL}@{REVISION}, torch и transformers (extra ml). "
+            f"{method}: нужна локальная модель {model}@{revision}, torch и transformers (extra ml). "
             f"Без модели запустите --methods lexical. {exc}"
         ) from exc
-    provider = LocalProvider(model_name=MODEL, device="cpu", encoder=encoder)
-    return DenseRetriever(passages, provider), f"LocalProvider: {MODEL}@{REVISION}, mean pooling + cosine"
+    provider = LocalProvider(model_name=model, device="cpu", encoder=encoder)
+    algorithm = f"LocalProvider: {model}@{revision}, mean pooling + cosine"
+    if method == "hybrid":
+        return HybridRetriever(passages, provider), f"RRF (k=60): lexical + {algorithm}"
+    if method in ("aku", "indexrag"):
+        from scripts.indexrag_benchmark import AuthorRetriever
+
+        return AuthorRetriever(generated, method, provider), f"IndexRAG upstream, FAISS L2, normalized vectors; {algorithm}"
+    return DenseRetriever(passages, provider), algorithm
 
 
 def evaluate(hits: list[SearchHit], evidence_sets: list[list[str]]) -> dict:
@@ -164,10 +178,14 @@ def evaluate(hits: list[SearchHit], evidence_sets: list[list[str]]) -> dict:
     return {"complete": [] in missing, "recall": recall, "missing_by_set": missing}
 
 
-def run_method(method: str, passages: list[Passage], rows: list[dict], top_k: int) -> dict:
+def run_method(method: str, passages: list[Passage], rows: list[dict], top_k: int, generated=None) -> dict:
     start = perf_counter()
-    retriever, algorithm = prepare(method, passages)
+    retriever, algorithm = prepare(method, passages, generated)
     prepare_ms = (perf_counter() - start) * 1000
+    if method in ("aku", "indexrag"):
+        prepare_ms += generated.stats["aku_ms"]
+        if method == "indexrag":
+            prepare_ms += generated.stats["bridge_ms"]
     times = []
     for row in rows:
         start = perf_counter()
@@ -218,6 +236,19 @@ def markdown(report: dict) -> str:
         f"\n{report['device']}. Кэш: {report['cache']}. RAM не измерялась.",
         "\nТексты восстановлены из parsed.json, это не дословные цитаты PDF.",
     ]
+    if "generation" in report:
+        generation = report["generation"]
+        lines.append(
+            f"\nIndexRAG `{generation['upstream']}`, Ollama `{escape(generation['model'])}`. "
+            f"AKU: {generation['akus']}, пунктов без AKU: {len(generation['empty_sources'])}. "
+            "Время общей генерации AKU включено в подготовку каждого метода на AKU."
+        )
+        if "bridges" in generation:
+            lines.append(
+                f"\nСвязующих фактов: {generation['bridges']}. Для каждого учитываются все пункты, "
+                "переданные генератору для сущности, а не доказанные источники конкретного факта. "
+                "Это может завышать Complete и Recall."
+            )
     for name, stats in report["methods"].items():
         line = f"\n**{name}** — {stats['algorithm']}."
         if "dataset" not in report:
@@ -316,8 +347,8 @@ def benchmark(args: argparse.Namespace) -> dict:
         "device": f"CPU, {platform.system()} {platform.machine()}, Python {platform.python_version()}",
         "cache": "индекс заново в памяти, без прогрева; кэш ОС не сбрасывался",
     }
-    if "dense" in args.methods:
-        report["cache"] += "; веса dense из локального кэша Hugging Face"
+    if set(args.methods) - {"lexical"}:
+        report["cache"] += "; веса энкодеров из локального кэша Hugging Face"
     if args.query is not None:
         rows = [{"id": "manual", "query": args.query, "results": {}}]
     else:
@@ -325,7 +356,13 @@ def benchmark(args: argparse.Namespace) -> dict:
         data, rows = load_questions(path, args.standard_id, digest, set(sources))
         report["dataset"] = data
         sources.update(data["unavailable_sources"])
-    report["methods"] = {name: run_method(name, passages, rows, args.top_k) for name in args.methods}
+    generated = None
+    if {"aku", "indexrag"}.intersection(args.methods):
+        from scripts.indexrag_benchmark import generate
+
+        generated = generate(passages, args.indexrag_model, bridges="indexrag" in args.methods)
+        report["generation"] = generated.stats
+    report["methods"] = {name: run_method(name, passages, rows, args.top_k, generated) for name in args.methods}
     report["queries"] = rows
     if args.query is None:
         report["summary"] = summarize(rows, report["methods"])
@@ -340,7 +377,8 @@ def benchmark(args: argparse.Namespace) -> dict:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--standard-id", required=True)
-    parser.add_argument("--methods", default="lexical", help="lexical,dense (local RuBERT only)")
+    parser.add_argument("--methods", default="lexical", help=",".join(METHODS))
+    parser.add_argument("--indexrag-model", help="local Ollama chat model for aku/indexrag")
     parser.add_argument("--top-k", type=int, default=5)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--query")
@@ -348,8 +386,10 @@ def main():
     parser.add_argument("--out", type=Path, default=ROOT / "test-results/retrieval")
     args = parser.parse_args()
     args.methods = [name.strip() for name in args.methods.split(",")]
-    if set(args.methods) - {"lexical", "dense"} or len(set(args.methods)) != len(args.methods):
-        parser.error("--methods: use lexical and/or dense once each, comma-separated")
+    if set(args.methods).difference(METHODS) or len(set(args.methods)) != len(args.methods):
+        parser.error(f"--methods: choose each method once from {','.join(METHODS)}")
+    if {"aku", "indexrag"}.intersection(args.methods) and not (args.indexrag_model or "").strip():
+        parser.error("aku/indexrag require --indexrag-model (local Ollama)")
     if args.top_k < 1 or (args.query is not None and not args.query.strip()):
         parser.error("--top-k must be positive and --query must not be blank")
     out = args.out.resolve()
@@ -367,7 +407,7 @@ def main():
                 parser.error(f"Refusing to overwrite symlink: {path}")
             path.write_text(text, encoding="utf-8")
             print(path)
-    except (OSError, ValueError, RuntimeError) as exc:
+    except (OSError, ValueError, RuntimeError, ImportError) as exc:
         parser.error(str(exc))
 
 

@@ -87,6 +87,22 @@ class LexicalRetriever:
         return [SearchHit(p.text, (p.id,)) for _, _, p in ranked[:top_k]]
 
 
+class HybridRetriever:
+    """Equal-weight reciprocal rank fusion over both full rankings of the same corpus."""
+
+    def __init__(self, passages: list[Passage], provider: EmbeddingProvider):
+        self.size = len(passages)
+        self.lexical = LexicalRetriever(passages)
+        self.dense = DenseRetriever(passages, provider)
+
+    def search(self, query: str, *, top_k: int) -> list[SearchHit]:
+        scores = defaultdict(float)
+        for retriever in (self.lexical, self.dense):
+            for rank, hit in enumerate(retriever.search(query, top_k=self.size), 1):
+                scores[hit] += 1 / (60 + rank)
+        return sorted(scores, key=scores.get, reverse=True)[:top_k]
+
+
 class DenseRetriever:
     def __init__(self, passages: list[Passage], provider: EmbeddingProvider):
         self.provider = provider

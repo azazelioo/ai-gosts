@@ -92,9 +92,10 @@ def test_dataset_rejects_mismatched_corpus_and_unknown_ids():
 
 
 def test_no_hash_fallback_on_missing_model(monkeypatch):
-    def unavailable():
+    def unavailable(model, revision):
+        assert (model, revision) == bench.ENCODERS["dense"]
         raise OSError("missing model")
 
-    monkeypatch.setattr(bench, "RuBertEncoder", unavailable)
+    monkeypatch.setattr(bench, "BertEncoder", unavailable)
     with pytest.raises(RuntimeError, match="dense: .*missing model"):
         bench.prepare("dense", [Passage("a", "1", "Пример")])
